@@ -2,11 +2,54 @@
 {% set screener_label = "Top Losers" %}
 {% set screener_stats_label = "Top Losers" %}
 
+{% set topbar_extra_controls %}
+<div class="tl-asof" role="group" aria-label="As-of session">
+    <button type="button" class="recency-btn" id="tlPrev" title="Previous session">‹</button>
+    <input type="date" class="tl-date" id="tlDate" title="Session date (weekends/holidays snap to the prior session)">
+    <button type="button" class="recency-btn" id="tlNext" title="Next session">›</button>
+    <button type="button" class="recency-btn" id="tlLatest" title="Latest session">Latest</button>
+</div>
+<div class="recency-filter" role="tablist" aria-label="Return period">
+    <button class="recency-btn active" data-period="1">1D</button>
+    <button class="recency-btn" data-period="5">5D</button>
+    <button class="recency-btn" data-period="20">20D</button>
+</div>
+{% endset %}
+
 {% block body_class %}screener-page page-top-losers{% endblock %}
 {% block title %}Top Losers - Stocks Assist{% endblock %}
 
 {% block extra_head %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/screener.css') }}">
+{% endblock %}
+
+{% block extra_styles %}
+    .tl-asof {
+        display: flex;
+        gap: 0.25rem;
+        align-items: center;
+        margin-left: 0.5rem;
+    }
+    .tl-date {
+        padding: 0.2rem 0.35rem;
+        border-radius: 4px;
+        background: var(--bg-card);
+        border: 1px solid var(--border-color);
+        color: var(--text-primary);
+        font-family: var(--font-mono);
+        font-size: 0.7rem;
+        color-scheme: dark;
+    }
+    .tl-asof.historic .tl-date { border-color: var(--accent-yellow); }
+    .tl-asof .recency-btn:disabled { opacity: 0.35; cursor: default; }
+    .stock-item .tl-since {
+        font-family: var(--font-mono);
+        font-size: 0.65rem;
+        color: var(--text-secondary);
+        white-space: nowrap;
+    }
+    .stock-item .tl-since.positive { color: var(--accent-green); }
+    .stock-item .tl-since.negative { color: var(--accent-red); }
 {% endblock %}
 
 {% block content %}
@@ -21,18 +64,93 @@
 <script src="/static/js/stock-chart.js"></script>
 <script src="/static/js/desktop/screener-app.js"></script>
 <script>
-DesktopScreener.init({
-    endpoint:       'top-losers',
-    defaultSort:    { col: 'dr_1', dir: 'asc' },
-    accentCss:      'var(--accent-red)',
-    label:          'Top Losers',
-    listValueFn: function(s) {
-        var v = s.dr_1;
-        return {
-            text: v != null ? (v >= 0 ? '+' : '') + v.toFixed(1) + '%' : '—',
-            cls:  v != null ? (v >= 0 ? 'positive' : 'negative') : 'muted',
-        };
-    },
-});
+(function () {
+    const params = new URLSearchParams(location.search);
+    let period = ['1', '5', '20'].includes(params.get('period')) ? params.get('period') : '1';
+    let asofDate = params.get('date') || '';
+    let meta = {};
+
+    const dateEl = document.getElementById('tlDate');
+    const prevBtn = document.getElementById('tlPrev');
+    const nextBtn = document.getElementById('tlNext');
+    const latestBtn = document.getElementById('tlLatest');
+    const periodBtns = document.querySelectorAll('.recency-btn[data-period]');
+
+    function fmtPct(v) {
+        return v != null ? (v >= 0 ? '+' : '') + v.toFixed(1) + '%' : '—';
+    }
+
+    function syncUrl() {
+        const q = new URLSearchParams();
+        if (asofDate && asofDate !== meta.latest) q.set('date', asofDate);
+        if (period !== '1') q.set('period', period);
+        const qs = q.toString();
+        history.replaceState(null, '', location.pathname + (qs ? '?' + qs : ''));
+    }
+
+    function paintControls() {
+        periodBtns.forEach(b => b.classList.toggle('active', b.dataset.period === period));
+        dateEl.value = meta.asof || '';
+        if (meta.first) dateEl.min = meta.first;
+        if (meta.latest) dateEl.max = meta.latest;
+        prevBtn.disabled = !meta.prev;
+        nextBtn.disabled = !meta.next;
+        latestBtn.disabled = !meta.asof || meta.asof === meta.latest;
+        dateEl.closest('.tl-asof').classList.toggle('historic', !!meta.asof && meta.asof !== meta.latest);
+        const label = document.getElementById('listHeaderLabel');
+        if (label) label.textContent = `${period}D · ${meta.asof || ''}`;
+    }
+
+    paintControls();
+
+    DesktopScreener.init({
+        endpointFn: (cap) => {
+            const q = new URLSearchParams({ period });
+            if (asofDate) q.set('date', asofDate);
+            return `/api/frontend/top-losers/${cap}?${q}`;
+        },
+        transformData: (json) => (json && json.stocks) || [],
+        onDataLoaded: (json) => {
+            meta = json || {};
+            if (meta.asof) asofDate = meta.asof;
+            paintControls();
+            syncUrl();
+        },
+        sortFn: (stocks) => {
+            const k = 'dr_' + period;
+            return stocks.sort((a, b) => {
+                if (a[k] == null) return 1;
+                if (b[k] == null) return -1;
+                return a[k] - b[k];
+            });
+        },
+        accentCss:      'var(--accent-red)',
+        label:          'Top Losers',
+        listValueFn: function(s) {
+            const v = s['dr_' + period];
+            return {
+                text: fmtPct(v),
+                cls:  v != null ? (v >= 0 ? 'positive' : 'negative') : 'muted',
+            };
+        },
+        listExtraFn: function(s) {
+            if (s.ret_since == null) return '';
+            const cls = s.ret_since >= 0 ? 'positive' : 'negative';
+            return `<span class="tl-since ${cls}" title="Close ${meta.asof} → latest close">since ${fmtPct(s.ret_since)}</span>`;
+        },
+        onReady: (api) => {
+            const go = (d) => { asofDate = d || ''; api.reloadFn(); };
+            prevBtn.addEventListener('click', () => meta.prev && go(meta.prev));
+            nextBtn.addEventListener('click', () => meta.next && go(meta.next));
+            latestBtn.addEventListener('click', () => go(meta.latest));
+            dateEl.addEventListener('change', () => dateEl.value && go(dateEl.value));
+            periodBtns.forEach(btn => btn.addEventListener('click', () => {
+                if (btn.dataset.period === period) return;
+                period = btn.dataset.period;
+                api.reloadFn();
+            }));
+        },
+    });
+})();
 </script>
 {% endblock %}

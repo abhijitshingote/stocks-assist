@@ -18,6 +18,7 @@ import json
 import logging
 import time
 import pytz
+from bisect import bisect_right
 from datetime import date, datetime, timezone, timedelta
 from math import ceil, isfinite
 from zoneinfo import ZoneInfo
@@ -1093,6 +1094,125 @@ def get_top_performance_mega():
 # Bottom Performance (Top Losers) Endpoints
 # ============================================================================
 
+def _bottom_perf_base_query(session):
+    """stock_metrics + last volspike/gapper event + main_view tags (Top Losers row shape)."""
+    return session.query(
+        StockMetrics.ticker,
+        StockMetrics.company_name,
+        StockMetrics.country,
+        StockMetrics.sector,
+        StockMetrics.industry,
+        StockMetrics.ipo_date,
+        StockMetrics.market_cap,
+        StockMetrics.current_price,
+        StockMetrics.range_52_week,
+        StockMetrics.at_52w_high,
+        StockMetrics.volume,
+        StockMetrics.dollar_volume,
+        StockMetrics.avg_vol_10d,
+        StockMetrics.vol_vs_10d_avg,
+        StockMetrics.ti65,
+        StockMetrics.rsi,
+        StockMetrics.rsi_mktcap,
+        StockMetrics.dr_1,
+        StockMetrics.dr_5,
+        StockMetrics.dr_20,
+        StockMetrics.dr_60,
+        StockMetrics.dr_120,
+        StockMetrics.atr20,
+        StockMetrics.pe_t_minus_1,
+        StockMetrics.pe_t,
+        StockMetrics.pe_t_plus_1,
+        StockMetrics.pe_t_plus_2,
+        StockMetrics.ps_t_minus_1,
+        StockMetrics.ps_t,
+        StockMetrics.ps_t_plus_1,
+        StockMetrics.ps_t_plus_2,
+        StockMetrics.rev_growth_t_minus_1,
+        StockMetrics.rev_growth_t,
+        StockMetrics.rev_growth_t_plus_1,
+        StockMetrics.rev_growth_t_plus_2,
+        StockMetrics.eps_growth_t_minus_1,
+        StockMetrics.eps_growth_t,
+        StockMetrics.eps_growth_t_plus_1,
+        StockMetrics.eps_growth_t_plus_2,
+        StockMetrics.short_float,
+        StockMetrics.short_ratio,
+        StockMetrics.short_interest,
+        StockMetrics.low_float,
+        StockMetrics.float_shares,
+        StockMetrics.outstanding_shares,
+        StockMetrics.free_float,
+        StockMetrics.updated_at,
+        StockVolspikeGapper.last_event_date,
+        StockVolspikeGapper.last_event_type,
+        StockVolspikeGapper.last_event_magnitude,
+        StockVolspikeGapper.last_event_return,
+        MainView.tags,
+    ).outerjoin(
+        StockVolspikeGapper, StockVolspikeGapper.ticker == StockMetrics.ticker
+    ).outerjoin(
+        MainView, MainView.ticker == StockMetrics.ticker
+    )
+
+
+def _bottom_perf_row(stock):
+    return {
+        'ticker': stock.ticker,
+        'company_name': stock.company_name,
+        'country': stock.country,
+        'sector': stock.sector,
+        'industry': stock.industry,
+        'ipo_date': stock.ipo_date.strftime('%Y-%m-%d') if stock.ipo_date else None,
+        'market_cap': stock.market_cap,
+        'current_price': round(stock.current_price, 2) if stock.current_price else None,
+        'range_52_week': stock.range_52_week,
+        'at_52w_high': bool(stock.at_52w_high) if stock.at_52w_high is not None else False,
+        'volume': int(stock.volume) if stock.volume else None,
+        'dollar_volume': round(stock.dollar_volume, 2) if stock.dollar_volume else None,
+        'avg_vol_10d': float(stock.avg_vol_10d) if stock.avg_vol_10d else None,
+        'vol_vs_10d_avg': round(stock.vol_vs_10d_avg, 2) if stock.vol_vs_10d_avg else None,
+        'ti65': round(stock.ti65, 2) if stock.ti65 else None,
+        'rsi': stock.rsi,
+        'rsi_mktcap': stock.rsi_mktcap,
+        'dr_1': round(stock.dr_1, 2) if stock.dr_1 else None,
+        'dr_5': round(stock.dr_5, 2) if stock.dr_5 else None,
+        'dr_20': round(stock.dr_20, 2) if stock.dr_20 else None,
+        'dr_60': round(stock.dr_60, 2) if stock.dr_60 else None,
+        'dr_120': round(stock.dr_120, 2) if stock.dr_120 else None,
+        'atr20': round(stock.atr20, 2) if stock.atr20 else None,
+        'pe_t_minus_1': round(stock.pe_t_minus_1, 2) if stock.pe_t_minus_1 else None,
+        'pe_t': round(stock.pe_t, 2) if stock.pe_t else None,
+        'pe_t_plus_1': round(stock.pe_t_plus_1, 2) if stock.pe_t_plus_1 else None,
+        'pe_t_plus_2': round(stock.pe_t_plus_2, 2) if stock.pe_t_plus_2 else None,
+        'ps_t_minus_1': round(stock.ps_t_minus_1, 2) if stock.ps_t_minus_1 else None,
+        'ps_t': round(stock.ps_t, 2) if stock.ps_t else None,
+        'ps_t_plus_1': round(stock.ps_t_plus_1, 2) if stock.ps_t_plus_1 else None,
+        'ps_t_plus_2': round(stock.ps_t_plus_2, 2) if stock.ps_t_plus_2 else None,
+        'rev_growth_t_minus_1': round(stock.rev_growth_t_minus_1, 2) if stock.rev_growth_t_minus_1 else None,
+        'rev_growth_t': round(stock.rev_growth_t, 2) if stock.rev_growth_t else None,
+        'rev_growth_t_plus_1': round(stock.rev_growth_t_plus_1, 2) if stock.rev_growth_t_plus_1 else None,
+        'rev_growth_t_plus_2': round(stock.rev_growth_t_plus_2, 2) if stock.rev_growth_t_plus_2 else None,
+        'eps_growth_t_minus_1': round(stock.eps_growth_t_minus_1, 2) if stock.eps_growth_t_minus_1 else None,
+        'eps_growth_t': round(stock.eps_growth_t, 2) if stock.eps_growth_t else None,
+        'eps_growth_t_plus_1': round(stock.eps_growth_t_plus_1, 2) if stock.eps_growth_t_plus_1 else None,
+        'eps_growth_t_plus_2': round(stock.eps_growth_t_plus_2, 2) if stock.eps_growth_t_plus_2 else None,
+        'short_float': round(stock.short_float, 2) if stock.short_float else None,
+        'short_ratio': round(stock.short_ratio, 2) if stock.short_ratio else None,
+        'short_interest': round(stock.short_interest, 2) if stock.short_interest else None,
+        'low_float': stock.low_float,
+        'float_shares': stock.float_shares,
+        'outstanding_shares': stock.outstanding_shares,
+        'free_float': round(stock.free_float, 2) if stock.free_float else None,
+        'last_event_date': stock.last_event_date.strftime('%Y-%m-%d') if stock.last_event_date else None,
+        'last_event_type': stock.last_event_type,
+        'last_event_magnitude': float(stock.last_event_magnitude) if stock.last_event_magnitude else None,
+        'last_event_return': float(stock.last_event_return) if stock.last_event_return else None,
+        'tags': stock.tags,
+        'updated_at': stock.updated_at.strftime('%Y-%m-%d %H:%M:%S') if stock.updated_at else None
+    }
+
+
 def get_bottom_performance_stocks(session, market_cap_category=None):
     """
     Get union of bottom 30 stocks by dr_1, dr_5, and dr_20 from stock_metrics.
@@ -1101,64 +1221,7 @@ def get_bottom_performance_stocks(session, market_cap_category=None):
     """
     try:
         def build_query(return_column, limit=30):
-            query = session.query(
-                StockMetrics.ticker,
-                StockMetrics.company_name,
-                StockMetrics.country,
-                StockMetrics.sector,
-                StockMetrics.industry,
-                StockMetrics.ipo_date,
-                StockMetrics.market_cap,
-                StockMetrics.current_price,
-                StockMetrics.range_52_week,
-                StockMetrics.at_52w_high,
-                StockMetrics.volume,
-                StockMetrics.dollar_volume,
-                StockMetrics.avg_vol_10d,
-                StockMetrics.vol_vs_10d_avg,
-                StockMetrics.ti65,
-                StockMetrics.rsi,
-                StockMetrics.rsi_mktcap,
-                StockMetrics.dr_1,
-                StockMetrics.dr_5,
-                StockMetrics.dr_20,
-                StockMetrics.dr_60,
-                StockMetrics.dr_120,
-                StockMetrics.atr20,
-                StockMetrics.pe_t_minus_1,
-                StockMetrics.pe_t,
-                StockMetrics.pe_t_plus_1,
-                StockMetrics.pe_t_plus_2,
-                StockMetrics.ps_t_minus_1,
-                StockMetrics.ps_t,
-                StockMetrics.ps_t_plus_1,
-                StockMetrics.ps_t_plus_2,
-                StockMetrics.rev_growth_t_minus_1,
-                StockMetrics.rev_growth_t,
-                StockMetrics.rev_growth_t_plus_1,
-                StockMetrics.rev_growth_t_plus_2,
-                StockMetrics.eps_growth_t_minus_1,
-                StockMetrics.eps_growth_t,
-                StockMetrics.eps_growth_t_plus_1,
-                StockMetrics.eps_growth_t_plus_2,
-                StockMetrics.short_float,
-                StockMetrics.short_ratio,
-                StockMetrics.short_interest,
-                StockMetrics.low_float,
-                StockMetrics.float_shares,
-                StockMetrics.outstanding_shares,
-                StockMetrics.free_float,
-                StockMetrics.updated_at,
-                StockVolspikeGapper.last_event_date,
-                StockVolspikeGapper.last_event_type,
-                StockVolspikeGapper.last_event_magnitude,
-                StockVolspikeGapper.last_event_return,
-                MainView.tags,
-            ).outerjoin(
-                StockVolspikeGapper, StockVolspikeGapper.ticker == StockMetrics.ticker
-            ).outerjoin(
-                MainView, MainView.ticker == StockMetrics.ticker
-            ).filter(
+            query = _bottom_perf_base_query(session).filter(
                 getattr(StockMetrics, return_column).isnot(None),
                 StockMetrics.market_cap.isnot(None)
             )
@@ -1187,65 +1250,8 @@ def get_bottom_performance_stocks(session, market_cap_category=None):
                     seen_tickers.add(stock.ticker)
                     combined_stocks.append(stock)
 
-        results = []
-        for stock in combined_stocks:
-            results.append({
-                'ticker': stock.ticker,
-                'company_name': stock.company_name,
-                'country': stock.country,
-                'sector': stock.sector,
-                'industry': stock.industry,
-                'ipo_date': stock.ipo_date.strftime('%Y-%m-%d') if stock.ipo_date else None,
-                'market_cap': stock.market_cap,
-                'current_price': round(stock.current_price, 2) if stock.current_price else None,
-                'range_52_week': stock.range_52_week,
-                'at_52w_high': bool(stock.at_52w_high) if stock.at_52w_high is not None else False,
-                'volume': int(stock.volume) if stock.volume else None,
-                'dollar_volume': round(stock.dollar_volume, 2) if stock.dollar_volume else None,
-                'avg_vol_10d': float(stock.avg_vol_10d) if stock.avg_vol_10d else None,
-                'vol_vs_10d_avg': round(stock.vol_vs_10d_avg, 2) if stock.vol_vs_10d_avg else None,
-                'ti65': round(stock.ti65, 2) if stock.ti65 else None,
-                'rsi': stock.rsi,
-                'rsi_mktcap': stock.rsi_mktcap,
-                'dr_1': round(stock.dr_1, 2) if stock.dr_1 else None,
-                'dr_5': round(stock.dr_5, 2) if stock.dr_5 else None,
-                'dr_20': round(stock.dr_20, 2) if stock.dr_20 else None,
-                'dr_60': round(stock.dr_60, 2) if stock.dr_60 else None,
-                'dr_120': round(stock.dr_120, 2) if stock.dr_120 else None,
-                'atr20': round(stock.atr20, 2) if stock.atr20 else None,
-                'pe_t_minus_1': round(stock.pe_t_minus_1, 2) if stock.pe_t_minus_1 else None,
-                'pe_t': round(stock.pe_t, 2) if stock.pe_t else None,
-                'pe_t_plus_1': round(stock.pe_t_plus_1, 2) if stock.pe_t_plus_1 else None,
-                'pe_t_plus_2': round(stock.pe_t_plus_2, 2) if stock.pe_t_plus_2 else None,
-                'ps_t_minus_1': round(stock.ps_t_minus_1, 2) if stock.ps_t_minus_1 else None,
-                'ps_t': round(stock.ps_t, 2) if stock.ps_t else None,
-                'ps_t_plus_1': round(stock.ps_t_plus_1, 2) if stock.ps_t_plus_1 else None,
-                'ps_t_plus_2': round(stock.ps_t_plus_2, 2) if stock.ps_t_plus_2 else None,
-                'rev_growth_t_minus_1': round(stock.rev_growth_t_minus_1, 2) if stock.rev_growth_t_minus_1 else None,
-                'rev_growth_t': round(stock.rev_growth_t, 2) if stock.rev_growth_t else None,
-                'rev_growth_t_plus_1': round(stock.rev_growth_t_plus_1, 2) if stock.rev_growth_t_plus_1 else None,
-                'rev_growth_t_plus_2': round(stock.rev_growth_t_plus_2, 2) if stock.rev_growth_t_plus_2 else None,
-                'eps_growth_t_minus_1': round(stock.eps_growth_t_minus_1, 2) if stock.eps_growth_t_minus_1 else None,
-                'eps_growth_t': round(stock.eps_growth_t, 2) if stock.eps_growth_t else None,
-                'eps_growth_t_plus_1': round(stock.eps_growth_t_plus_1, 2) if stock.eps_growth_t_plus_1 else None,
-                'eps_growth_t_plus_2': round(stock.eps_growth_t_plus_2, 2) if stock.eps_growth_t_plus_2 else None,
-                'short_float': round(stock.short_float, 2) if stock.short_float else None,
-                'short_ratio': round(stock.short_ratio, 2) if stock.short_ratio else None,
-                'short_interest': round(stock.short_interest, 2) if stock.short_interest else None,
-                'low_float': stock.low_float,
-                'float_shares': stock.float_shares,
-                'outstanding_shares': stock.outstanding_shares,
-                'free_float': round(stock.free_float, 2) if stock.free_float else None,
-                'last_event_date': stock.last_event_date.strftime('%Y-%m-%d') if stock.last_event_date else None,
-                'last_event_type': stock.last_event_type,
-                'last_event_magnitude': float(stock.last_event_magnitude) if stock.last_event_magnitude else None,
-                'last_event_return': float(stock.last_event_return) if stock.last_event_return else None,
-                'tags': stock.tags,
-                'updated_at': stock.updated_at.strftime('%Y-%m-%d %H:%M:%S') if stock.updated_at else None
-            })
-        
-        return results
-    
+        return [_bottom_perf_row(stock) for stock in combined_stocks]
+
     except Exception as e:
         logger.error(f"Error getting bottom performance stocks: {str(e)}")
         return []
@@ -1295,6 +1301,168 @@ def get_bottom_performance_mega():
     s = Session()
     try:
         return jsonify(get_bottom_performance_stocks(s, market_cap_category='mega'))
+    finally:
+        s.close()
+
+# Top Losers as of any session: bottom dr_{1,5,20} recomputed from ohlc
+# (same close-over-close offsets as stock_metrics). Price / volume / returns /
+# market cap are as-of; fundamentals, ti65, rsi, events are today's snapshot.
+TOP_LOSERS_LIMIT = 30
+TOP_LOSERS_PERIODS = (1, 5, 20)
+# A real session has ~6k ohlc rows; stray weekend/holiday bars have a handful.
+_SESSION_MIN_ROWS = 1000
+_ASOF_LOOKBACK = 120
+_ASOF_CACHE_MAX = 16
+_sessions_cache = {'key': None, 'dates': []}
+_asof_universe_cache = {}
+
+_ASOF_UNIVERSE_SQL = text("""
+    WITH win AS (
+        SELECT o.ticker, o.date, o.close, o.volume,
+               LAG(o.close, 1)   OVER w AS c1,
+               LAG(o.close, 5)   OVER w AS c5,
+               LAG(o.close, 20)  OVER w AS c20,
+               LAG(o.close, 60)  OVER w AS c60,
+               LAG(o.close, 120) OVER w AS c120,
+               AVG(o.volume) OVER w10 AS avg_vol_10d,
+               COUNT(*)      OVER w10 AS n10
+        FROM ohlc o
+        WHERE o.date IN :dates
+        WINDOW w   AS (PARTITION BY o.ticker ORDER BY o.date),
+               w10 AS (PARTITION BY o.ticker ORDER BY o.date
+                       ROWS BETWEEN 10 PRECEDING AND 1 PRECEDING)
+    )
+    SELECT win.*, sm.market_cap AS sm_market_cap, sm.current_price AS sm_price
+    FROM win
+    JOIN stock_metrics sm ON sm.ticker = win.ticker
+    WHERE win.date = :asof AND sm.market_cap IS NOT NULL
+""").bindparams(bindparam('dates', expanding=True))
+
+
+def _trading_sessions(session):
+    """Sorted session dates in ohlc. Cache drops when ohlc / stock_metrics refresh."""
+    key = session.execute(text(
+        'SELECT (SELECT MAX(date) FROM ohlc), (SELECT MAX(updated_at) FROM stock_metrics)'
+    )).first()
+    key = tuple(key)
+    if _sessions_cache['key'] != key:
+        rows = session.execute(text(
+            'SELECT date FROM ohlc GROUP BY date HAVING COUNT(*) >= :n ORDER BY date'
+        ), {'n': _SESSION_MIN_ROWS}).fetchall()
+        _sessions_cache.update(key=key, dates=[r[0] for r in rows])
+        _asof_universe_cache.clear()
+    return _sessions_cache['dates']
+
+
+def _asof_universe(session, sessions, idx):
+    asof = sessions[idx]
+    if asof not in _asof_universe_cache:
+        dates = sessions[max(0, idx - _ASOF_LOOKBACK):idx + 1]
+        rows = session.execute(_ASOF_UNIVERSE_SQL, {'dates': dates, 'asof': asof}).fetchall()
+        if len(_asof_universe_cache) >= _ASOF_CACHE_MAX:
+            _asof_universe_cache.pop(next(iter(_asof_universe_cache)))
+        _asof_universe_cache[asof] = rows
+    return _asof_universe_cache[asof]
+
+
+def _pct_change(cur, base):
+    if cur is None or not base:
+        return None
+    return round((cur - base) / base * 100, 2)
+
+
+@app.route('/api/TopLosers')
+def get_top_losers():
+    """Bottom dr_<period> as of ?date= (snapped to the last session <= date; default latest).
+
+    ?cap=all|micro|small|mid|large|mega, ?period=1|5|20. Cap bucket uses as-of
+    market cap = today's market_cap * close_asof / close_today.
+    """
+    cap = request.args.get('cap', 'all')
+    if cap != 'all' and cap not in MARKET_CAP_CATEGORIES:
+        return jsonify({'error': f'Unknown cap: {cap}'}), 400
+    try:
+        period = int(request.args.get('period', 1))
+    except ValueError:
+        period = None
+    if period not in TOP_LOSERS_PERIODS:
+        return jsonify({'error': f'period must be one of {list(TOP_LOSERS_PERIODS)}'}), 400
+    date_str = request.args.get('date')
+    requested = None
+    if date_str:
+        try:
+            requested = datetime.strptime(date_str, '%Y-%m-%d').date()
+        except ValueError:
+            return jsonify({'error': 'Invalid date format. Use YYYY-MM-DD'}), 400
+
+    s = Session()
+    try:
+        sessions = _trading_sessions(s)
+        if not sessions:
+            return jsonify({'error': 'No ohlc sessions'}), 404
+        idx = len(sessions) - 1 if requested is None else max(bisect_right(sessions, requested) - 1, 0)
+        asof, latest = sessions[idx], sessions[-1]
+
+        cat = MARKET_CAP_CATEGORIES.get(cap)
+        liq = GLOBAL_LIQUIDITY_FILTERS
+        excluded = _active_excluded_tickers()
+        ranked = []
+        for r in _asof_universe(s, sessions, idx):
+            base = getattr(r, f'c{period}')
+            if base is None or r.close is None or r.volume is None or not r.n10 or r.n10 < 10:
+                continue
+            if r.ticker.upper() in excluded:
+                continue
+            if (float(r.avg_vol_10d) < liq['avg_vol_10d_min']
+                    or r.close * r.volume < liq['dollar_volume_min']
+                    or r.close < liq['price_min']):
+                continue
+            mcap = r.sm_market_cap * r.close / r.sm_price if r.sm_price else r.sm_market_cap
+            if cat and (mcap < cat['min'] or (cat['max'] is not None and mcap >= cat['max'])):
+                continue
+            ranked.append((_pct_change(r.close, base), mcap, r))
+        ranked.sort(key=lambda x: x[0])
+        ranked = ranked[:TOP_LOSERS_LIMIT]
+
+        tickers = [r.ticker for _, _, r in ranked]
+        base_rows = {
+            b.ticker: b
+            for b in _bottom_perf_base_query(s).filter(StockMetrics.ticker.in_(tickers)).all()
+        } if tickers else {}
+
+        stocks = []
+        for _, mcap, r in ranked:
+            b = base_rows.get(r.ticker)
+            if b is None:
+                continue
+            avg_vol = float(r.avg_vol_10d)
+            row = _bottom_perf_row(b)
+            row.update(
+                market_cap=int(mcap),
+                current_price=round(r.close, 2),
+                volume=int(r.volume),
+                dollar_volume=round(r.close * r.volume, 2),
+                avg_vol_10d=avg_vol,
+                vol_vs_10d_avg=round(r.volume / avg_vol, 2) if avg_vol else None,
+                dr_1=_pct_change(r.close, r.c1),
+                dr_5=_pct_change(r.close, r.c5),
+                dr_20=_pct_change(r.close, r.c20),
+                dr_60=_pct_change(r.close, r.c60),
+                dr_120=_pct_change(r.close, r.c120),
+                ret_since=_pct_change(r.sm_price, r.close) if asof != latest else None,
+            )
+            stocks.append(row)
+
+        return jsonify({
+            'asof': asof.isoformat(),
+            'latest': latest.isoformat(),
+            'first': sessions[0].isoformat(),
+            'prev': sessions[idx - 1].isoformat() if idx > 0 else None,
+            'next': sessions[idx + 1].isoformat() if idx + 1 < len(sessions) else None,
+            'period': period,
+            'cap': cap,
+            'stocks': stocks,
+        })
     finally:
         s.close()
 

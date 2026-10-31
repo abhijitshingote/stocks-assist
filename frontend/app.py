@@ -5,6 +5,7 @@ import os
 import json
 import requests
 import logging
+from urllib.parse import urlencode
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -93,7 +94,7 @@ def mega_pulse_page():
 
 @app.route('/top-losers')
 def top_losers_page():
-    """Top Losers page - Union of bottom stocks by 1D, 5D, 20D returns"""
+    """Top Losers page - bottom 1D / 5D / 20D returns as of a selected session"""
     return render_template('top_losers.html')
 
 @app.route('/daily-review')
@@ -423,20 +424,12 @@ def api_top_performance(market_cap):
 
 @app.route('/api/frontend/top-losers/<market_cap>')
 def api_top_losers(market_cap):
-    """Proxy endpoint for Top Losers (union of bottom stocks by 1D, 5D, 20D returns) from backend"""
-    cap_map = {
-        'all': 'All',
-        'micro': 'MicroCap',
-        'small': 'SmallCap',
-        'mid': 'MidCap',
-        'large': 'LargeCap',
-        'mega': 'MegaCap'
-    }
-    endpoint_cap = cap_map.get(market_cap.lower())
-    if not endpoint_cap:
-        return jsonify({'error': 'Invalid market cap category'}), 400
-    
-    data, status_code = make_backend_request(f'/api/BottomPerformance-{endpoint_cap}')
+    """Proxy for Top Losers: bottom dr_<period> as of a session (?period=1|5|20, ?date=YYYY-MM-DD)."""
+    params = {'cap': market_cap.lower()}
+    for key in ('period', 'date'):
+        if request.args.get(key):
+            params[key] = request.args[key]
+    data, status_code = make_backend_request(f'/api/TopLosers?{urlencode(params)}')
     if data is None:
         return jsonify({'error': 'Failed to fetch Top Losers data'}), status_code
     return jsonify(data), status_code
