@@ -1375,12 +1375,17 @@ def _pct_change(cur, base):
 def get_top_losers():
     """Bottom dr_<period> as of ?date= (snapped to the last session <= date; default latest).
 
-    ?cap=all|micro|small|mid|large|mega, ?period=1|5|20. Cap bucket uses as-of
-    market cap = today's market_cap * close_asof / close_today.
+    ?cap=all or comma list of micro|small|mid|large|mega (bottom N ranked across
+    the union), ?period=1|5|20. Cap bucket uses as-of market cap =
+    today's market_cap * close_asof / close_today.
     """
-    cap = request.args.get('cap', 'all')
-    if cap != 'all' and cap not in MARKET_CAP_CATEGORIES:
-        return jsonify({'error': f'Unknown cap: {cap}'}), 400
+    caps = [c for c in request.args.get('cap', 'all').lower().split(',') if c]
+    if not caps or 'all' in caps:
+        caps = ['all']
+    else:
+        unknown = [c for c in caps if c not in MARKET_CAP_CATEGORIES]
+        if unknown:
+            return jsonify({'error': f'Unknown cap: {",".join(unknown)}'}), 400
     try:
         period = int(request.args.get('period', 1))
     except ValueError:
@@ -1403,7 +1408,7 @@ def get_top_losers():
         idx = len(sessions) - 1 if requested is None else max(bisect_right(sessions, requested) - 1, 0)
         asof, latest = sessions[idx], sessions[-1]
 
-        cat = MARKET_CAP_CATEGORIES.get(cap)
+        cats = [] if caps == ['all'] else [MARKET_CAP_CATEGORIES[c] for c in caps]
         liq = GLOBAL_LIQUIDITY_FILTERS
         excluded = _active_excluded_tickers()
         ranked = []
@@ -1418,7 +1423,9 @@ def get_top_losers():
                     or r.close < liq['price_min']):
                 continue
             mcap = r.sm_market_cap * r.close / r.sm_price if r.sm_price else r.sm_market_cap
-            if cat and (mcap < cat['min'] or (cat['max'] is not None and mcap >= cat['max'])):
+            if cats and not any(
+                mcap >= c['min'] and (c['max'] is None or mcap < c['max']) for c in cats
+            ):
                 continue
             ranked.append((_pct_change(r.close, base), mcap, r))
         ranked.sort(key=lambda x: x[0])
@@ -1460,7 +1467,7 @@ def get_top_losers():
             'prev': sessions[idx - 1].isoformat() if idx > 0 else None,
             'next': sessions[idx + 1].isoformat() if idx + 1 < len(sessions) else None,
             'period': period,
-            'cap': cap,
+            'cap': ','.join(caps),
             'stocks': stocks,
         })
     finally:

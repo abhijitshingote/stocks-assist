@@ -1,4 +1,7 @@
 # TODO
+On Narratives , get supplemental context whether news was perceived positively or negatively
+In market brief, is very skewed to winners on down days , will pick up obscure winners. Maybe we leave that alone, and just make the losers brief more comprehensive
+
 1. Adjust market-cap weighting/booster for mega-caps (e.g., Meta/Apple) on market-cap-normalized screener views so they rank higher.
 1. Q Accelerating Rev adn Profits
 1. Need all stock market news feed to be curated , remove political garbage, ai generated technical clickbaits like if you invested $1000 in XYZ but not just limited to that specific style, and summarize news. .. how to fetch that entire universe from api... first ask agent to pull down maybe enough data to analyzethe different tags represent what kind of news.. once we learn the analysis we apply the curation filters for all-stock-market-news-summary. source from benzinga for now - http://localhost/m/market-news. i think i would like a weekend version(saturday -monday ) and a daily version (last 24-48 hours). first just focus on analysis and tell me what you find

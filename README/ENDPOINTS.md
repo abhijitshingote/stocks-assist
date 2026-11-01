@@ -99,7 +99,7 @@ Pattern: `GET /api/{Family}-{Bucket}` unless noted.
 | **Volume** `Volume-*` | Calls `get_volume_spike_stocks` (**missing**). Not proxied. |
 | **TopPerformance** `TopPerformance-*` | Union: top 30 by `dr_1`, `dr_5`, `dr_20` each (deduped) |
 | **BottomPerformance** `BottomPerformance-*` | Same windows; ascending sort |
-| **TopLosers** `TopLosers?cap=&period=1\|5\|20&date=` | Bottom 30 by `dr_<period>` as of a session (`date` snaps to last session ≤ date; default latest). Returns / price / volume / liquidity recomputed from `ohlc` (sessions = dates with ≥1000 rows); cap bucket on `market_cap × close_asof / close_today`; fundamentals/ti65/rsi/events are today's `stock_metrics`. Adds `ret_since` (as-of close → latest close). Response `{asof, prev, next, first, latest, period, cap, stocks}`; per-date universe cached in-process |
+| **TopLosers** `TopLosers?cap=&period=1\|5\|20&date=` | Bottom 30 by `dr_<period>` across the selected buckets (`cap=all` or comma list, e.g. `mega,large,mid`) as of a session (`date` snaps to last session ≤ date; default latest). Returns / price / volume / liquidity recomputed from `ohlc` (sessions = dates with ≥1000 rows); cap bucket on `market_cap × close_asof / close_today`; fundamentals/ti65/rsi/events are today's `stock_metrics`. Adds `ret_since` (as-of close → latest close). Response `{asof, prev, next, first, latest, period, cap, stocks}`; per-date universe cached in-process |
 | **VolspikeGapper** `VolspikeGapper-*` | `spike_day_count > 0 OR gapper_day_count > 0`; order `last_event_date DESC`. Optional `?lookback_days=N` keeps `last_event_date >= max(OHLC.date) − N` calendar days. `last_event_type` = `volume_spike` \| `gapper` \| `both`. `last_event_magnitude` = event-day vol ratio (always). `last_event_return` = close/prev−1 (always). Adds `adjusted_event_return = last_event_return×100 / (clip(mcap,$200M,$100B)/$100B)^-0.134` |
 | **VolspikeGapper-Setup** | Dict keyed by ticker: nearest of `ema_10/ema_20/dma_50/dma_200`, distance (% and ATRs), 10-bar range in ATRs, close position in range, above-MA flags. Used by `/volspike-gapper-monthly` ranking |
 | **StrongStocks** `StrongStocks-*` | Liquid + `ti65 IS NOT NULL` (biotech included). `adjusted_ti65 = (ti65−1) / (0.120 × (clip(mcap,$500M,$100B)/$100B)^-0.151)`. Order `adjusted_ti65 DESC` |
@@ -189,7 +189,7 @@ Pattern: `GET /api/{Family}-{Bucket}` unless noted.
 | `/` | Home |
 | `/main-view` | `main_view` screener |
 | `/top-performance` | Top return union |
-| `/top-losers` | Bottom 30 by 1D / 5D / 20D as of a session (`?date=`, `?period=`) |
+| `/top-losers` | Bottom 30 by 1D / 5D / 20D as of a session (`?date=`, `?period=`, `?caps=mega,large`); multi-select cap toggles (shift-click / long-press = only) |
 | `/volspike-gapper` | Vol spike + gapper |
 | `/volspike-gapper-90d` | VSG events, last 90 calendar days |
 | `/strong-stocks` | Liquid universe ranked by mcap-adjusted TI65 |

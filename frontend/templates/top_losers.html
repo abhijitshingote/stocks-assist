@@ -1,8 +1,11 @@
 {% extends "base.html" %}
 {% set screener_label = "Top Losers" %}
 {% set screener_stats_label = "Top Losers" %}
+{% set show_cap_tabs = false %}
 
 {% set topbar_extra_controls %}
+<div class="cap-tabs tl-caps" id="tlCaps" role="group"
+     aria-label="Market cap (click to toggle, shift-click for only this)"></div>
 <div class="tl-asof" role="group" aria-label="As-of session">
     <button type="button" class="recency-btn" id="tlPrev" title="Previous session">‹</button>
     <input type="date" class="tl-date" id="tlDate" title="Session date (weekends/holidays snap to the prior session)">
@@ -24,6 +27,7 @@
 {% endblock %}
 
 {% block extra_styles %}
+    .tl-caps { order: -1; }
     .tl-asof {
         display: flex;
         gap: 0.25rem;
@@ -70,6 +74,25 @@
     let asofDate = params.get('date') || '';
     let meta = {};
 
+    const CAPS = [
+        ['mega', 'Mega', '&gt;$100B'],
+        ['large', 'Large', '$20B–$100B'],
+        ['mid', 'Mid', '$2B–$20B'],
+        ['small', 'Small', '$200M–$2B'],
+        ['micro', 'Micro', '&lt;$200M'],
+    ];
+    const CAPS_KEY = 'topLosersCaps';
+    const capIds = CAPS.map(c => c[0]);
+    function parseCaps(raw) {
+        const ids = String(raw || '').split(',').filter(c => capIds.includes(c));
+        return ids.length ? new Set(ids) : null;
+    }
+    let caps = parseCaps(params.get('caps'));
+    if (!caps) { try { caps = parseCaps(localStorage.getItem(CAPS_KEY)); } catch (e) {} }
+    if (!caps) caps = new Set(capIds);
+    const capsAll = () => caps.size === capIds.length;
+    const capsParam = () => capsAll() ? 'all' : capIds.filter(c => caps.has(c)).join(',');
+
     const dateEl = document.getElementById('tlDate');
     const prevBtn = document.getElementById('tlPrev');
     const nextBtn = document.getElementById('tlNext');
@@ -84,8 +107,28 @@
         const q = new URLSearchParams();
         if (asofDate && asofDate !== meta.latest) q.set('date', asofDate);
         if (period !== '1') q.set('period', period);
+        if (!capsAll()) q.set('caps', capsParam());
         const qs = q.toString();
         history.replaceState(null, '', location.pathname + (qs ? '?' + qs : ''));
+    }
+
+    function renderCaps(onChange) {
+        const host = document.getElementById('tlCaps');
+        host.innerHTML =
+            `<button type="button" class="cap-tab${capsAll() ? ' active' : ''}" data-tl-cap="all">All<span class="cap-label">No Filter</span></button>` +
+            CAPS.map(([id, name, range]) =>
+                `<button type="button" class="cap-tab${caps.has(id) ? ' active' : ''}" data-tl-cap="${id}" title="Click: toggle · Shift-click: only ${name}">${name}<span class="cap-label">${range}</span></button>`
+            ).join('');
+        host.querySelectorAll('[data-tl-cap]').forEach(btn => btn.addEventListener('click', (e) => {
+            const id = btn.dataset.tlCap;
+            if (id === 'all') caps = new Set(capIds);
+            else if (e.shiftKey) caps = new Set([id]);
+            else if (caps.has(id)) { if (caps.size > 1) caps.delete(id); else return; }
+            else caps.add(id);
+            try { localStorage.setItem(CAPS_KEY, capsParam()); } catch (err) {}
+            renderCaps(onChange);
+            onChange();
+        }));
     }
 
     function paintControls() {
@@ -104,10 +147,10 @@
     paintControls();
 
     DesktopScreener.init({
-        endpointFn: (cap) => {
+        endpointFn: () => {
             const q = new URLSearchParams({ period });
             if (asofDate) q.set('date', asofDate);
-            return `/api/frontend/top-losers/${cap}?${q}`;
+            return `/api/frontend/top-losers/${capsParam()}?${q}`;
         },
         transformData: (json) => (json && json.stocks) || [],
         onDataLoaded: (json) => {
@@ -139,6 +182,7 @@
             return `<span class="tl-since ${cls}" title="Close ${meta.asof} → latest close">since ${fmtPct(s.ret_since)}</span>`;
         },
         onReady: (api) => {
+            renderCaps(() => api.reloadFn());
             const go = (d) => { asofDate = d || ''; api.reloadFn(); };
             prevBtn.addEventListener('click', () => meta.prev && go(meta.prev));
             nextBtn.addEventListener('click', () => meta.next && go(meta.next));

@@ -7,10 +7,62 @@
   let asofDate = params.get('date') || '';
   let meta = {};
 
+  const CAPS = [['mega', 'Mega'], ['large', 'Large'], ['mid', 'Mid'], ['small', 'Small'], ['micro', 'Micro']];
+  const CAPS_KEY = 'topLosersCaps';
+  const capIds = CAPS.map(c => c[0]);
+  function parseCaps(raw) {
+    const ids = String(raw || '').split(',').filter(c => capIds.includes(c));
+    return ids.length ? new Set(ids) : null;
+  }
+  let caps = parseCaps(params.get('caps'));
+  if (!caps) { try { caps = parseCaps(localStorage.getItem(CAPS_KEY)); } catch (e) {} }
+  if (!caps) caps = new Set(capIds);
+  const capsAll = () => caps.size === capIds.length;
+  const capsParam = () => (capsAll() ? 'all' : capIds.filter(c => caps.has(c)).join(','));
+
+  function renderCaps(onChange) {
+    const strip = document.getElementById('capStrip');
+    if (!strip) return;
+    strip.style.display = '';
+    strip.setAttribute('aria-label', 'Market cap (tap to toggle, long-press for only this)');
+    strip.innerHTML =
+      '<button class="pill' + (capsAll() ? ' active' : '') + '" type="button" data-tl-cap="all">All</button>' +
+      CAPS.map(([id, name]) =>
+        '<button class="pill' + (caps.has(id) ? ' active' : '') + '" type="button" data-tl-cap="' + id + '">' + name + '</button>'
+      ).join('');
+    strip.querySelectorAll('[data-tl-cap]').forEach(btn => {
+      let pressTimer = null;
+      let soloed = false;
+      const apply = next => {
+        caps = next;
+        try { localStorage.setItem(CAPS_KEY, capsParam()); } catch (e) {}
+        renderCaps(onChange);
+        onChange();
+      };
+      btn.addEventListener('pointerdown', () => {
+        soloed = false;
+        if (btn.dataset.tlCap === 'all') return;
+        pressTimer = setTimeout(() => { soloed = true; apply(new Set([btn.dataset.tlCap])); }, 500);
+      });
+      ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev =>
+        btn.addEventListener(ev, () => clearTimeout(pressTimer)));
+      btn.addEventListener('contextmenu', e => e.preventDefault());
+      btn.addEventListener('click', () => {
+        if (soloed) return;
+        const id = btn.dataset.tlCap;
+        if (id === 'all') return apply(new Set(capIds));
+        const next = new Set(caps);
+        if (next.has(id)) { if (next.size === 1) return; next.delete(id); } else next.add(id);
+        apply(next);
+      });
+    });
+  }
+
   function syncUrl() {
     const q = new URLSearchParams();
     if (asofDate && asofDate !== meta.latest) q.set('date', asofDate);
     if (period !== '1') q.set('period', period);
+    if (!capsAll()) q.set('caps', capsParam());
     const qs = q.toString();
     history.replaceState(history.state, '', location.pathname + (qs ? '?' + qs : ''));
   }
@@ -30,10 +82,11 @@
   window.MobileScreener.init({
     pageTitle: 'Top Losers',
     pageLabel: 'Losers',
-    fetchStocks: cap => {
+    usesCapFilter: false,
+    fetchStocks: () => {
       const q = new URLSearchParams({ period });
       if (asofDate) q.set('date', asofDate);
-      return fetch('/api/frontend/top-losers/' + cap + '?' + q)
+      return fetch('/api/frontend/top-losers/' + capsParam() + '?' + q)
         .then(r => r.json())
         .then(data => {
           if (!data || data.error) return [];
@@ -73,7 +126,8 @@
       '</div>',
     onSetup: app => {
       paintControls();
-      const go = d => { asofDate = d || ''; app.loadData(app.currentCap); };
+      renderCaps(() => app.loadData());
+      const go = d => { asofDate = d || ''; app.loadData(); };
       document.getElementById('tlPrev').addEventListener('click', () => meta.prev && go(meta.prev));
       document.getElementById('tlNext').addEventListener('click', () => meta.next && go(meta.next));
       document.getElementById('tlLatest').addEventListener('click', () => go(meta.latest));
@@ -83,7 +137,7 @@
           if (btn.dataset.period === period) return;
           period = btn.dataset.period;
           paintControls();
-          app.loadData(app.currentCap);
+          app.loadData();
         });
       });
     },
