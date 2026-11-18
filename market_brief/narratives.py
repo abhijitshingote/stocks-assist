@@ -2,8 +2,8 @@
 
 Parse (code) every brief's one-liner, ``### ⚡ Top Movers At a Glance`` rows and
 ``### 🧭 Narrative Threads`` → one Sonnet call lists discrete events ranked by impact
-(optional date, headline, why, moves, market reaction) → code dedupes + backfills uncovered
-Mega-cap catalyst moves and fills a missing reaction from the move signs → ``events.json``.
+(optional date, headline, why, moves) → code dedupes, backfills uncovered Mega-cap catalyst
+moves and measures each event's market reaction from OHLC → ``events.json``.
 
     docker compose exec backend python -m market_brief.narratives               # ~$0.31
     docker compose exec backend python -m market_brief.narratives --dry-run     # parse + prompt only
@@ -16,12 +16,14 @@ import argparse
 import json
 import logging
 import re
+from collections import Counter
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
 from app_store import artifacts
 from market_brief.config import USER_DATA_DIR
+from market_brief.event_reaction import measure_events
 
 logger = logging.getLogger(__name__)
 
@@ -48,7 +50,6 @@ GENERIC_CATALYST_RE = re.compile(
     re.I,
 )
 EARNINGS_RE = re.compile(r"\bQ[1-4]\b|\bEPS\b|earnings|\bguid", re.I)
-REACTIONS = {"positive", "negative", "mixed"}
 
 DATE_DIR_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 THREAD_RE = re.compile(r"^\*\*(?P<title>[^*]+)\*\*\s+`(?P<cat>[^`]+)`\s+→\s+(?P<status>\w+)")
@@ -64,7 +65,6 @@ LOSER_ROW_RE = re.compile(
 LOSER_THEME_RE = re.compile(r"^\*\*(?P<title>[^*]+)\*\*\s+→\s+`(?P<cat>[^`]+)`\s*$")
 MOVE_CELL_RE = re.compile(r"(?P<pct>[+\-−]?\d+(?:\.\d+)?)%\s*(?P<tag>PM|AH)?")
 MOVE_PCT_RE = re.compile(r"[+\-−]?(\d+(?:\.\d+)?)%")
-SIGNED_PCT_RE = re.compile(r"([+\-−]\d+(?:\.\d+)?)%")
 STOPWORDS = {
     "with", "from", "after", "into", "over", "that", "this", "than", "said", "says", "report",
     "reports", "shares", "stock", "stocks", "deal", "plans", "announces", "est", "billion",
@@ -90,12 +90,9 @@ Per item:
 - why: <=20 words on why it mattered for markets, with the key number
 - moves: up to 4 strings like 'META +6.2%' taken from the briefs; [] if none stated
 - theme: 1-3 word tag (AI, Rates, Oil, Memory, Crypto, Software, Space, Biotech, M&A, ...)
-- reaction: how the market took the news, not whether the news is good in the abstract —
-  'positive' (bid up, risk-on), 'negative' (sold off, risk-off), 'mixed' (winners and losers,
-  or a reversal intraday); '' only when the input states no direction
 
 Only use facts present in the input. Return only JSON:
-{"events": [{"impact": 5, "date": "...", "headline": "...", "why": "...", "moves": [], "theme": "...", "reaction": "..."}]}
+{"events": [{"impact": 5, "date": "...", "headline": "...", "why": "...", "moves": [], "theme": "..."}]}
 Never put double quotes inside string values; use single quotes."""
 
 def _parse_iso(d: str) -> date:
@@ -317,18 +314,6 @@ def _max_move(e: dict[str, Any]) -> float:
     return max((abs(float(x)) for m in e["moves"] for x in MOVE_PCT_RE.findall(m)), default=0.0)
 
 
-def _reaction_from_moves(moves: list[str]) -> str:
-    """How the tape took it, from the signed move cells; "" when no signed move is quoted."""
-    pcts = [float(x.replace("−", "-")) for m in moves for x in SIGNED_PCT_RE.findall(m)]
-    up = [p for p in pcts if p > 0]
-    down = [p for p in pcts if p < 0]
-    if not up and not down:
-        return ""
-    if up and down:
-        return "mixed"
-    return "positive" if up else "negative"
-
-
 def postprocess(briefs: list[dict[str, Any]], raw: dict[str, Any]) -> dict[str, Any]:
     """Normalize LLM events, drop repeats of the same lead ticker, backfill missed Mega-cap catalysts."""
     first, last = briefs[0]["date"], briefs[-1]["date"]
@@ -340,7 +325,6 @@ def postprocess(briefs: list[dict[str, Any]], raw: dict[str, Any]) -> dict[str, 
         if not (isinstance(d, str) and DATE_DIR_RE.match(d) and first <= d <= last):
             d = None
         moves = [m.strip() for m in r.get("moves") or [] if isinstance(m, str) and m.strip()][:4]
-        reaction = (r.get("reaction") or "").strip().lower()
         e = {
             "impact": max(1, min(5, int(r.get("impact") or 2))),
             "date": d,
@@ -348,8 +332,6 @@ def postprocess(briefs: list[dict[str, Any]], raw: dict[str, Any]) -> dict[str, 
             "why": (r.get("why") or "").strip(),
             "moves": moves,
             "theme": (r.get("theme") or "").strip(),
-            # Tape direction fills in for older runs whose response has no reaction field.
-            "reaction": reaction if reaction in REACTIONS else _reaction_from_moves(moves),
             "source": "llm",
         }
         lead = moves[0].split()[0] if moves else None
@@ -378,7 +360,6 @@ def postprocess(briefs: list[dict[str, Any]], raw: dict[str, Any]) -> dict[str, 
                 "why": rest.strip(" ;"),
                 "moves": [f"{mv['sym']} {mv['move']:+.1f}%{' ' + mv['tag'] if mv['tag'] else ''}"],
                 "theme": "",
-                "reaction": "positive" if mv["move"] > 0 else "negative",
                 "source": "mover",
             })
 
@@ -388,7 +369,6 @@ def postprocess(briefs: list[dict[str, Any]], raw: dict[str, Any]) -> dict[str, 
         "window": {"first": first, "last": last, "n_briefs": len(briefs)},
         "n_llm": n_llm,
         "n_backfill": len(events) - n_llm,
-        "n_reaction": {r: sum(1 for e in events if e["reaction"] == r) for r in sorted(REACTIONS)},
         "events": events,
     }
 
@@ -419,6 +399,8 @@ def _write_status(outdir: Path, status: str, stage: str, **extra: Any) -> None:
 def _finish(outdir: Path, briefs: list[dict[str, Any]], raw: dict[str, Any], cost: float | None) -> None:
     """Write the extracted events newest first; no secondary ranking call."""
     result = postprocess(briefs, raw)
+    measure_events(result["events"])
+    result["n_verdict"] = Counter(e["reaction"]["verdict"] for e in result["events"])
     for e in result["events"]:
         # Three visual levels: major market events, notable events, then the rest.
         e["grade"] = 3 if e["impact"] >= 5 else 2 if e["impact"] >= 4 or (
@@ -436,8 +418,9 @@ def _finish(outdir: Path, briefs: list[dict[str, Any]], raw: dict[str, Any], cos
     })
     _write_status(outdir, "done", "done", cost_usd=cost)
     logger.info(
-        "%d events (%d llm + %d backfill), cost $%s → %s",
-        len(result["events"]), result["n_llm"], result["n_backfill"], cost, outdir,
+        "%d events (%d llm + %d backfill), reactions %s, cost $%s → %s",
+        len(result["events"]), result["n_llm"], result["n_backfill"],
+        dict(result["n_verdict"].most_common()), cost, outdir,
     )
 
 def run(*, window_days: int, dry_run: bool, rescore: bool) -> Path:

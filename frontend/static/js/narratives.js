@@ -6,8 +6,17 @@
 
   const API = '/api/frontend/narratives';
   const GRADES = { 3: 'major', 2: 'notable', 1: 'minor' };
-  // How the market took the news (events.json `reaction`).
-  const REACTIONS = { positive: '\u25B2', negative: '\u25BC', mixed: '\u25C6' };
+  // Measured reaction (events.json `reaction.verdict`): did the day-0 repricing stick?
+  const VERDICTS = {
+    held: { badge: 'held', label: 'held', group: 'stuck' },
+    extended: { badge: 'ext', label: 'extended', group: 'stuck' },
+    faded: { badge: 'fade', label: 'faded', group: 'faded' },
+    reversed: { badge: 'rev', label: 'reversed', group: 'faded' },
+    delayed: { badge: 'late', label: 'delayed', group: 'quiet' },
+    muted: { badge: 'flat', label: 'flat', group: 'quiet' },
+    pending: { badge: '…', label: 'pending', group: 'quiet' },
+    unmeasured: { badge: 'n/a', label: 'no price', group: 'quiet' },
+  };
 
   function esc(s) {
     return String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({
@@ -37,6 +46,8 @@
     const $ = (sel) => root.querySelector(sel);
     const href = (s) => `${mobile ? '/m' : ''}/stock/${encodeURIComponent(s)}`;
 
+    const pct = (v) => `${v > 0 ? '+' : ''}${Number(v).toFixed(1)}%`;
+
     function chip(m) {
       const sym = m.split(/\s+/)[0];
       const cls = /\+\d/.test(m) ? 'up' : /[-−]\d/.test(m) ? 'down' : '';
@@ -45,11 +56,50 @@
         ? `<a class="nv-mv ${cls}" href="${href(sym)}">${body}</a>`
         : `<span class="nv-mv ${cls}">${body}</span>`;
     }
-    const moves = (e) => (e.moves && e.moves.length ? `<div class="nv-mvs">${e.moves.map(chip).join('')}</div>` : '');
 
-    function reaction(e) {
-      const rx = REACTIONS[e.reaction] ? e.reaction : '';
-      return rx ? `<i class="nv-rx ${rx}" title="market read: ${rx}">${REACTIONS[rx]}</i>` : '';
+    // Measured legs (day 0 → next 3 sessions) replace the brief-quoted move when we have them.
+    function legChip(leg) {
+      const cls = leg.day0_pct > 0 ? 'up' : leg.day0_pct < 0 ? 'down' : '';
+      const fwd = leg.fwd_pct == null ? '' : ` \u2192 ${pct(leg.fwd_pct)}`;
+      const body = `${esc(leg.sym)} ${pct(leg.day0_pct)}${fwd}`;
+      return `<a class="nv-mv ${cls}" href="${href(leg.sym)}">${body}</a>`;
+    }
+
+    function moves(e) {
+      const legs = (e.reaction && e.reaction.legs) || [];
+      if (legs.length) return `<div class="nv-mvs">${legs.map(legChip).join('')}</div>`;
+      return e.moves && e.moves.length ? `<div class="nv-mvs">${e.moves.map(chip).join('')}</div>` : '';
+    }
+
+    function verdict(e) {
+      const r = e.reaction || {};
+      const v = VERDICTS[r.verdict];
+      if (!v) return '';
+      const dir = r.day0_pct > 0 ? 'up' : r.day0_pct < 0 ? 'down' : '';
+      return `<i class="nv-rx ${v.group} ${dir}">${v.badge}</i>`;
+    }
+
+    // Follow-through only: day 0 is the move the brief already quoted, and node width is tight.
+    // CSS shows this on major nodes; the full pair is in the tooltip and the leg chips.
+    function numbers(e) {
+      const r = e.reaction || {};
+      if (r.fwd_pct == null) return '';
+      const v = Math.round(r.fwd_pct);
+      return `<span class="nv-num">${v > 0 ? '+' : ''}${v}%</span>`;
+    }
+
+    function detail(e) {
+      const r = e.reaction || {};
+      const v = VERDICTS[r.verdict];
+      if (!v) return '';
+      const bits = [`${v.label}`];
+      if (r.day0_pct != null) bits.push(`day 0 ${pct(r.day0_pct)} (${r.day0_sigma}\u03C3)`);
+      if (r.fwd_pct != null) bits.push(`next 3 sessions ${pct(r.fwd_pct)} (${r.fwd_sigma}\u03C3)`);
+      if (r.benchmark) bits.push(`excess vs ${r.benchmark}`);
+      if (r.scope === 'market') bits.push('no ticker named, measured on the market');
+      if (r.split) bits.push('legs moved opposite ways');
+      if (r.anchor) bits.push(`anchored ${r.anchor}${r.anchor_lag ? ` (${r.anchor_lag > 0 ? '+' : ''}${r.anchor_lag} session)` : ''}`);
+      return ` — ${bits.join('; ')}`;
     }
 
     function setStatus(st) {
@@ -115,15 +165,16 @@
       const cost = p.cost_usd != null ? ` · $${Number(p.cost_usd).toFixed(2)}` : '';
       $('#nvMeta').textContent = `Last run ${fmtRun(p.generated_at)}${cost}`;
 
+      const group = (e) => ((VERDICTS[e.reaction && e.reaction.verdict] || {}).group || 'quiet');
       const events = p.events.filter((e) => e.date && e.grade >= state.grade
-        && (state.react === 'all' || e.reaction === state.react));
+        && (state.react === 'all' || group(e) === state.react));
       if (!events.length) {
-        $('#nvGraph').innerHTML = '<div class="nv-empty">No events at this grade and market read.</div>';
+        $('#nvGraph').innerHTML = '<div class="nv-empty">No events at this grade and reaction.</div>';
         return;
       }
       const node = (e) => `
-        <article class="nv-node g${e.grade}" title="${esc(e.why || e.headline)}${e.reaction ? ` (market read: ${e.reaction})` : ''}">
-          <span class="nv-node-date">${reaction(e)}${fmtDate(e.date)}</span>
+        <article class="nv-node g${e.grade} rx-${group(e)}" title="${esc(e.why || e.headline)}${esc(detail(e))}">
+          <span class="nv-node-date">${fmtDate(e.date)}${verdict(e)}${numbers(e)}</span>
           <span class="nv-node-head">${esc(e.headline)}</span>
           ${moves(e)}
         </article>`;

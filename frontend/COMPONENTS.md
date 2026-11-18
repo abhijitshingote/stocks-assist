@@ -284,8 +284,8 @@ One layout system for all 15 desktop screener pages: shared shell + `screener.cs
 | **JS** | `static/js/narratives.js` — `Narratives.init({ rootId, mobile })`, shared desktop + mobile |
 | **Route** | `/narratives`, `/m/narratives` |
 | **Data** | `/api/frontend/narratives` → backend `/api/narratives` (latest `app.pipeline_runs` narratives `events.json` + scratch `status.json`); Rebuild → `/api/frontend/narratives/generate` |
-| **Layout** | Three importance lanes (`major`/`notable`/`minor` from `grade`), newest first; node = date + headline + move chips, `title` = `why` plus market read. Filters (both persisted): grade `#nvGrade` (`localStorage.nvGrade`) · market read `#nvReact` (`localStorage.nvReact`, any/positive/negative/mixed) |
-| **Market read** | Per-event `reaction` from `events.json` → `.nv-rx` glyph before the node date (▲ positive green, ▼ negative red, ◆ mixed muted); absent on events with no stated direction, which only show under "Any read" |
+| **Layout** | Three importance lanes (`major`/`notable`/`minor` from `grade`), newest first; node = date + verdict badge + headline + measured leg chips (g3 only), `title` = `why` plus the measured numbers. Filters (both persisted): grade `#nvGrade` (`localStorage.nvGrade`) · reaction `#nvReact` (`localStorage.nvReact`, any/stuck/faded/quiet) |
+| **Measured reaction** | `events.json` `reaction` (see `market_brief/event_reaction.py`): `.nv-rx` badge after the node date (abbreviated `held`/`ext`/`fade`/`rev`/`late`/`flat`), colour = day-0 direction (`stuck` green/red, `faded` amber, rest muted); minors drop the badge for a border tint. `.nv-num` adds the rounded forward % on majors (desktop only — node width is ~106px, so the date line is `nowrap`/clipped). Chips are `SYM day0% → fwd%` from `reaction.legs`, linking to `/stock/<sym>`, falling back to the brief-quoted `moves` when unmeasured; desktop clips them, mobile majors go half-width with `height: auto` to show them. Filter groups: stuck (held, extended) · faded (faded, reversed) · flat (muted, delayed, pending, unmeasured) |
 
 ### Theme Discovery
 | | |
