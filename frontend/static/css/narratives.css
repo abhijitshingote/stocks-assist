@@ -27,8 +27,8 @@
 .nv-mv.down { color: var(--accent-red); background: color-mix(in srgb, var(--accent-red) 13%, transparent); }
 a.nv-mv:hover { text-decoration: underline; }
 
-/* Grade filter */
-.nv-bar { margin: 3px 0 2px; }
+/* Grade + market-read filters */
+.nv-bar { margin: 3px 0 2px; display: flex; flex-wrap: wrap; gap: 6px 14px; }
 .nv-chips { display: inline-flex; gap: 6px; }
 .nv-chip {
   background: none; border: 1px solid var(--border-color); color: var(--text-secondary);
@@ -38,6 +38,12 @@ a.nv-mv:hover { text-decoration: underline; }
 .nv-dot { width: 7px; height: 7px; border-radius: 50%; display: inline-block; }
 .nv-dot.g3 { background: var(--accent-yellow); }
 .nv-dot.g2 { background: var(--accent-blue); }
+
+/* Market read: how the tape took the news (grade stays the left border / size cue) */
+.nv-rx { font-style: normal; font-size: 8px; line-height: 1; margin-right: 3px; }
+.nv-rx.positive { color: var(--accent-green); }
+.nv-rx.negative { color: var(--accent-red); }
+.nv-rx.mixed { color: var(--text-muted); }
 
 /* Edge-free event field: every event is a visible labelled node. */
 .nv-graph { display: flex; flex-direction: column; gap: 6px; height: 770px; overflow: hidden; }

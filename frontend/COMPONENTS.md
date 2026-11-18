@@ -284,7 +284,8 @@ One layout system for all 15 desktop screener pages: shared shell + `screener.cs
 | **JS** | `static/js/narratives.js` — `Narratives.init({ rootId, mobile })`, shared desktop + mobile |
 | **Route** | `/narratives`, `/m/narratives` |
 | **Data** | `/api/frontend/narratives` → backend `/api/narratives` (latest `app.pipeline_runs` narratives `events.json` + scratch `status.json`); Rebuild → `/api/frontend/narratives/generate` |
-| **Layout** | Backdrop now (top 6 non-dormant by `heat`, sparkline per brief date) · Out of the headlines (impact ≥ 4, not active, not in backdrop) · Viz switch (`?view=` / `localStorage.nvView`): **Timeline** (row per storyline, dot size = intensity, opacity = decay, turning-point labels), **River** (streamgraph, top 16 by weight, gaussian-smoothed), **Comets** (impact bands, tail first→last, head = weight), **Grid** (row × brief heatmap); filter impact ≥ 3/all, sort heat/total/start (Timeline/Grid) · click → detail arc (dated thread titles + leads) |
+| **Layout** | Three importance lanes (`major`/`notable`/`minor` from `grade`), newest first; node = date + headline + move chips, `title` = `why` plus market read. Filters (both persisted): grade `#nvGrade` (`localStorage.nvGrade`) · market read `#nvReact` (`localStorage.nvReact`, any/positive/negative/mixed) |
+| **Market read** | Per-event `reaction` from `events.json` → `.nv-rx` glyph before the node date (▲ positive green, ▼ negative red, ◆ mixed muted); absent on events with no stated direction, which only show under "Any read" |
 
 ### Theme Discovery
 | | |

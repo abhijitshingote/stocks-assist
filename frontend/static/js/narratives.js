@@ -6,6 +6,8 @@
 
   const API = '/api/frontend/narratives';
   const GRADES = { 3: 'major', 2: 'notable', 1: 'minor' };
+  // How the market took the news (events.json `reaction`).
+  const REACTIONS = { positive: '\u25B2', negative: '\u25BC', mixed: '\u25C6' };
 
   function esc(s) {
     return String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({
@@ -25,7 +27,13 @@
   function init(opts) {
     const root = document.getElementById(opts.rootId);
     const mobile = !!opts.mobile;
-    const state = { payload: null, run: null, poll: null, grade: Number(localStorage.getItem('nvGrade')) || 1 };
+    const state = {
+      payload: null,
+      run: null,
+      poll: null,
+      grade: Number(localStorage.getItem('nvGrade')) || 1,
+      react: localStorage.getItem('nvReact') || 'all',
+    };
     const $ = (sel) => root.querySelector(sel);
     const href = (s) => `${mobile ? '/m' : ''}/stock/${encodeURIComponent(s)}`;
 
@@ -38,6 +46,11 @@
         : `<span class="nv-mv ${cls}">${body}</span>`;
     }
     const moves = (e) => (e.moves && e.moves.length ? `<div class="nv-mvs">${e.moves.map(chip).join('')}</div>` : '');
+
+    function reaction(e) {
+      const rx = REACTIONS[e.reaction] ? e.reaction : '';
+      return rx ? `<i class="nv-rx ${rx}" title="market read: ${rx}">${REACTIONS[rx]}</i>` : '';
+    }
 
     function setStatus(st) {
       const el = $('#nvStatus');
@@ -91,6 +104,7 @@
 
     function render() {
       root.querySelectorAll('#nvGrade .nv-chip').forEach((b) => b.classList.toggle('active', Number(b.dataset.val) === state.grade));
+      root.querySelectorAll('#nvReact .nv-chip').forEach((b) => b.classList.toggle('active', b.dataset.val === state.react));
       const p = state.payload;
       if (!p) {
         $('#nvMeta').textContent = '';
@@ -101,15 +115,15 @@
       const cost = p.cost_usd != null ? ` · $${Number(p.cost_usd).toFixed(2)}` : '';
       $('#nvMeta').textContent = `Last run ${fmtRun(p.generated_at)}${cost}`;
 
-      const events = p.events.filter((e) => e.date && e.grade >= state.grade);
+      const events = p.events.filter((e) => e.date && e.grade >= state.grade
+        && (state.react === 'all' || e.reaction === state.react));
       if (!events.length) {
-        $('#nvGraph').innerHTML = '<div class="nv-empty">No events at this grade.</div>';
-        $('#nvDetail').innerHTML = '';
+        $('#nvGraph').innerHTML = '<div class="nv-empty">No events at this grade and market read.</div>';
         return;
       }
       const node = (e) => `
-        <article class="nv-node g${e.grade}" title="${esc(e.why || e.headline)}">
-          <span class="nv-node-date">${fmtDate(e.date)}</span>
+        <article class="nv-node g${e.grade}" title="${esc(e.why || e.headline)}${e.reaction ? ` (market read: ${e.reaction})` : ''}">
+          <span class="nv-node-date">${reaction(e)}${fmtDate(e.date)}</span>
           <span class="nv-node-head">${esc(e.headline)}</span>
           ${moves(e)}
         </article>`;
@@ -131,6 +145,12 @@
       if (g) {
         state.grade = Number(g.dataset.val);
         localStorage.setItem('nvGrade', state.grade);
+        render();
+      }
+      const rx = ev.target.closest('#nvReact .nv-chip');
+      if (rx) {
+        state.react = rx.dataset.val;
+        localStorage.setItem('nvReact', state.react);
         render();
       }
     });

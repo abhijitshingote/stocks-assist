@@ -66,6 +66,8 @@ docker compose exec backend python -m market_brief.px_losers --date 2026-10-16 -
 
 What moved markets: parses every published daily brief (`app.briefs`, Benzinga where it parses, else Px; last `--window-days` 120) — one-liner, `### ⚡ Top Movers At a Glance` rows, `### 🧭 Narrative Threads` — then **one Sonnet call** lists discrete events ranked by impact; code dedupes and backfills uncovered Mega-cap catalyst moves → `events.json` (~$0.31).
 
+Each event carries `reaction` (`positive`/`negative`/`mixed`/`""`): how the tape took the news, from the LLM, falling back to the sign of the quoted move cells (so `--rescore` fills it for runs whose response predates the field). Backfilled mover events take the sign of the move. Tallied in `n_reaction`.
+
 ```bash
 docker compose exec backend python -m market_brief.narratives            # parse + LLM + publish
 docker compose exec backend python -m market_brief.narratives --dry-run  # parse + prompt only
