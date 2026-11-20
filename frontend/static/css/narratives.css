@@ -1,6 +1,6 @@
 /* What moved markets — /narratives, /m/narratives (renderer: static/js/narratives.js) */
 
-.nv-page { max-width: none; margin: 0; padding: 2px 4px 8px; color: var(--text-primary); }
+.nv-page { max-width: 1280px; margin: 0; padding: 2px 4px 8px; color: var(--text-primary); }
 
 .nv-top { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; border-bottom: 1px solid var(--border-color); padding-bottom: 3px; }
 .nv-title { font-family: var(--font-display); font-size: 18px; font-weight: 600; }
@@ -17,18 +17,8 @@
 .nv-btn:disabled { opacity: 0.5; cursor: default; }
 .nv-empty { color: var(--text-secondary); padding: 20px 0; font-size: 13px; }
 
-.nv-date { font-family: var(--font-mono); font-size: 11.5px; color: var(--text-muted); white-space: nowrap; }
-.nv-mvs { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 4px; }
-.nv-mv {
-  font-family: var(--font-mono); font-size: 11.5px; padding: 1px 6px; border-radius: 4px; white-space: nowrap;
-  color: var(--text-secondary); background: color-mix(in srgb, var(--text-muted) 15%, transparent); text-decoration: none;
-}
-.nv-mv.up { color: var(--accent-green); background: color-mix(in srgb, var(--accent-green) 13%, transparent); }
-.nv-mv.down { color: var(--accent-red); background: color-mix(in srgb, var(--accent-red) 13%, transparent); }
-a.nv-mv:hover { text-decoration: underline; }
-
-/* Grade + market-read filters */
-.nv-bar { margin: 3px 0 2px; display: flex; flex-wrap: wrap; gap: 6px 14px; }
+/* Grade filter */
+.nv-bar { margin: 6px 0 4px; }
 .nv-chips { display: inline-flex; gap: 6px; }
 .nv-chip {
   background: none; border: 1px solid var(--border-color); color: var(--text-secondary);
@@ -39,64 +29,63 @@ a.nv-mv:hover { text-decoration: underline; }
 .nv-dot.g3 { background: var(--accent-yellow); }
 .nv-dot.g2 { background: var(--accent-blue); }
 
-/* Measured reaction verdict (grade stays the left border / size cue) */
-.nv-rx {
-  font-style: normal; font-family: var(--font-mono); font-size: 9px; line-height: 1;
-  margin-left: 4px; padding: 1px 3px; border-radius: 3px; text-transform: uppercase; letter-spacing: .03em;
-  color: var(--text-muted); background: color-mix(in srgb, var(--text-muted) 15%, transparent);
+/* Ledger: date | headline + why | ticker, day 0, next 3 sessions */
+.nv-list { --nv-cols: 74px minmax(0, 1fr) 228px; --nv-px: 64px 1fr 1fr; }
+.nv-cols, .nv-row { display: grid; grid-template-columns: var(--nv-cols); column-gap: 14px; }
+.nv-cols {
+  position: sticky; top: 0; z-index: 2; padding: 6px 0 4px; background: var(--bg-primary, var(--bg-card));
+  border-bottom: 1px solid var(--border-color);
+  font: 10px var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--text-muted);
 }
-.nv-rx.stuck.up { color: var(--accent-green); background: color-mix(in srgb, var(--accent-green) 14%, transparent); }
-.nv-rx.stuck.down { color: var(--accent-red); background: color-mix(in srgb, var(--accent-red) 14%, transparent); }
-.nv-rx.faded { color: var(--accent-yellow); background: color-mix(in srgb, var(--accent-yellow) 14%, transparent); }
-.nv-num { font-family: var(--font-mono); font-size: 9px; color: var(--text-secondary); margin-left: 3px; }
+.nv-cols-px { display: grid; grid-template-columns: var(--nv-px); }
+.nv-cols-px span + span { text-align: right; }
 
-/* Edge-free event field: every event is a visible labelled node. */
-.nv-graph { display: flex; flex-direction: column; gap: 6px; height: 770px; overflow: hidden; }
-.nv-graph.grade-2 { height: 540px; }
-.nv-graph.grade-3 { height: 250px; }
-.nv-lane { display: grid; grid-template-columns: 52px minmax(0, 1fr); gap: 8px; min-height: 0; border-bottom: 1px solid color-mix(in srgb, var(--border-color) 60%, transparent); padding-bottom: 6px; overflow: hidden; }
-.nv-lane.g3 { flex: 0 0 250px; }
-.nv-lane.g2 { flex: 0 0 280px; }
-.nv-lane.g1 { flex: 0 0 210px; }
-.nv-lane-label { padding-top: 5px; font: 10px var(--font-mono); letter-spacing: .1em; text-transform: uppercase; color: var(--text-muted); }
-.nv-lane.g3 .nv-lane-label { color: var(--accent-yellow); }
-.nv-lane.g2 .nv-lane-label { color: var(--accent-blue); }
-.nv-nodes { display: flex; flex-wrap: wrap; align-content: flex-start; gap: 5px; min-width: 0; }
-.nv-node { min-width: 0; overflow: hidden; border: 1px solid color-mix(in srgb, var(--border-color) 75%, transparent); border-radius: 4px; padding: 4px 5px; background: var(--bg-card); }
-.nv-node-date { display: block; color: var(--text-secondary); font: 600 10.5px var(--font-mono); white-space: nowrap; overflow: hidden; }
-.nv-node-head { display: block; margin-top: 1px; overflow: hidden; }
-.nv-node.g3 { flex: 0 0 calc(14.285% - 5px); height: 58px; border-left: 2px solid var(--accent-yellow); background: color-mix(in srgb, var(--accent-yellow) 7%, var(--bg-card)); }
-.nv-node.g3 .nv-node-head { max-height: 34px; font-size: 14px; font-weight: 600; line-height: 1.18; }
-.nv-node.g2 { flex: 0 0 calc(12.5% - 5px); height: 52px; border-left: 2px solid var(--accent-blue); }
-.nv-node.g2 .nv-node-head { max-height: 31px; font-size: 12.5px; line-height: 1.15; }
-.nv-node.g1 { flex: 0 0 calc(10% - 5px); height: 30px; padding: 3px 4px; background: color-mix(in srgb, var(--bg-card) 55%, transparent); }
-.nv-node.g1 .nv-node-date { display: inline; margin-right: 3px; }
-.nv-node.g1 .nv-node-head { display: inline; color: var(--text-secondary); font-size: 11.5px; line-height: 1.1; }
-.nv-node .nv-mvs { margin-top: 3px; gap: 2px; }
-.nv-node .nv-mv { font-size: 8.5px; padding: 0 3px; }
-.nv-node.g2 .nv-mv:nth-child(n+2) { display: none; }
-.nv-node.g2 .nv-mvs { display: none; }
-.nv-node.g1 .nv-mvs { display: none; }
+.nv-week-label {
+  padding: 12px 0 4px; font: 600 10.5px var(--font-mono); letter-spacing: .08em; text-transform: uppercase;
+  color: var(--text-muted); border-bottom: 1px solid color-mix(in srgb, var(--border-color) 60%, transparent);
+}
 
-/* Narrow nodes can't carry the badge text: majors keep badge + numbers, notables the badge,
-   minors just a border tint in the verdict colour. */
-.nv-node.g2 .nv-num, .nv-node.g1 .nv-num { display: none; }
-.nv-node.g1 .nv-rx { display: none; }
-.nv-node.g1.rx-stuck { border-left: 2px solid color-mix(in srgb, var(--accent-green) 55%, transparent); }
-.nv-node.g1.rx-faded { border-left: 2px solid color-mix(in srgb, var(--accent-yellow) 55%, transparent); }
+.nv-row {
+  padding: 7px 0 7px 8px; border-left: 2px solid transparent;
+  border-bottom: 1px solid color-mix(in srgb, var(--border-color) 35%, transparent);
+}
+.nv-row:hover { background: color-mix(in srgb, var(--text-muted) 6%, transparent); }
+.nv-row.g3 { border-left-color: var(--accent-yellow); }
+.nv-row.g2 { border-left-color: var(--accent-blue); }
 
-/* Mobile (/m/narratives) */
+.nv-when { font: 600 11.5px var(--font-mono); color: var(--text-secondary); white-space: nowrap; }
+.nv-traded { display: block; margin-top: 2px; font-weight: 400; font-size: 10px; color: var(--text-muted); }
+
+.nv-head { font-size: 14px; line-height: 1.3; }
+.nv-row.g3 .nv-head { font-size: 15px; font-weight: 600; }
+.nv-row.g1 .nv-head { color: var(--text-secondary); font-size: 13px; }
+.nv-why { margin-top: 2px; font-size: 12px; line-height: 1.4; color: var(--text-muted); }
+
+.nv-px { display: grid; grid-template-columns: var(--nv-px); font: 12px var(--font-mono); line-height: 1.55; }
+.nv-px.bench { color: var(--text-muted); }
+.nv-px.bench .nv-pct { color: var(--text-muted); }
+.nv-sym { color: var(--text-primary); text-decoration: none; }
+a.nv-sym:hover { text-decoration: underline; }
+.nv-pct { text-align: right; color: var(--text-secondary); }
+.nv-pct.up { color: var(--accent-green); }
+.nv-pct.down { color: var(--accent-red); }
+.nv-quoted { font: 11.5px var(--font-mono); color: var(--text-muted); }
+
+.nv-legend { margin-top: 22px; font-size: 11.5px; color: var(--text-muted); line-height: 1.5; max-width: 900px; }
+
+/* Mobile (/m/narratives): headline row on top, prices full width beneath. */
 .nv-page.nv-mobile { padding: 0 0 10px; min-width: 0; width: 100%; }
 .nv-mobile .nv-meta { flex: 1 1 100%; min-width: 0; }
 .nv-mobile .nv-top-right { margin-left: 0; }
-.nv-mobile .nv-graph { height: auto; overflow: visible; }
-.nv-mobile .nv-lane { flex: none; overflow: visible; }
-.nv-mobile .nv-lane { grid-template-columns: 40px minmax(0, 1fr); gap: 5px; }
-/* Majors grow to fit the measured leg chips, which carry the numbers the desktop
-   date line shows inline. */
-.nv-mobile .nv-node.g3 { flex-basis: calc(50% - 5px); height: auto; }
-.nv-mobile .nv-node.g3 .nv-node-head { max-height: none; }
-.nv-mobile .nv-num { display: none; }
-.nv-mobile .nv-node.g2 { flex-basis: calc(25% - 5px); }
-.nv-mobile .nv-node.g1 { flex-basis: calc(20% - 5px); }
-.nv-legend { margin-top: 22px; font-size: 11.5px; color: var(--text-muted); line-height: 1.5; }
+.nv-mobile .nv-list { --nv-cols: 52px minmax(0, 1fr); --nv-px: 56px 72px 72px; }
+.nv-mobile .nv-cols > span:nth-child(2) { display: none; }
+.nv-mobile .nv-cols-px { grid-column: 2; }
+.nv-mobile .nv-cols-px span + span { text-align: right; }
+.nv-mobile .nv-when { white-space: normal; }
+.nv-mobile .nv-row { column-gap: 8px; row-gap: 6px; padding-left: 6px; }
+.nv-mobile .nv-prices { grid-column: 2; }
+.nv-mobile .nv-head { font-size: 13.5px; }
+.nv-mobile .nv-row.g3 .nv-head { font-size: 14px; }
+.nv-mobile .nv-why { font-size: 11.5px; }
+.nv-mobile .nv-px { font-size: 11.5px; }
+.nv-mobile .nv-prices:empty { display: none; }

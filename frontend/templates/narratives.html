@@ -12,9 +12,10 @@
     {% include "_narratives_body.html" %}
     <div class="nv-legend">
         One Sonnet call extracts discrete events from brief one-liners, Top Movers and Narrative Threads.
-        Code adds uncovered Mega-cap moves &ge; 6% with a company-specific catalyst. The three lanes are importance bands; every event is labelled directly.
-        The badge is measured, not editorial: each event's own tickers are priced from OHLC on the session the news repriced them, then over the next 3 sessions,
-        excess over SPY and scaled by the name's own volatility. <b>Held</b> means day 0 stuck, <b>faded</b> and <b>reversed</b> mean it gave the move back, <b>flat</b> means nothing happened. Hover for the numbers.
+        Code adds uncovered Mega-cap moves &ge; 6% with a company-specific catalyst. Left bar: yellow = major, blue = notable.
+        Prices are close-to-close from OHLC for the tickers the event names: <b>Day 0</b> is the session the news repriced them
+        (matched to the brief-quoted move, so it can differ from the event date by a session — shown as "priced"), <b>Next 3d</b> is that close to 3 sessions later.
+        SPY over the same windows is the grey row.
     </div>
 </div>
 {% endblock %}

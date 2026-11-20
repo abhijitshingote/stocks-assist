@@ -16,7 +16,6 @@ import argparse
 import json
 import logging
 import re
-from collections import Counter
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
@@ -400,7 +399,6 @@ def _finish(outdir: Path, briefs: list[dict[str, Any]], raw: dict[str, Any], cos
     """Write the extracted events newest first; no secondary ranking call."""
     result = postprocess(briefs, raw)
     measure_events(result["events"])
-    result["n_verdict"] = Counter(e["reaction"]["verdict"] for e in result["events"])
     for e in result["events"]:
         # Three visual levels: major market events, notable events, then the rest.
         e["grade"] = 3 if e["impact"] >= 5 else 2 if e["impact"] >= 4 or (
@@ -418,9 +416,9 @@ def _finish(outdir: Path, briefs: list[dict[str, Any]], raw: dict[str, Any], cos
     })
     _write_status(outdir, "done", "done", cost_usd=cost)
     logger.info(
-        "%d events (%d llm + %d backfill), reactions %s, cost $%s → %s",
+        "%d events (%d llm + %d backfill), %d priced, cost $%s → %s",
         len(result["events"]), result["n_llm"], result["n_backfill"],
-        dict(result["n_verdict"].most_common()), cost, outdir,
+        sum(1 for e in result["events"] if e["reaction"]), cost, outdir,
     )
 
 def run(*, window_days: int, dry_run: bool, rescore: bool) -> Path:
