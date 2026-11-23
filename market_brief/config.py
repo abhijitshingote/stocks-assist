@@ -34,10 +34,26 @@ VOLSPIKE_GAPPER_WINDOW_DAYS = 5
 # R1D losers brief (market_brief.px_losers): bottom N by dr_1 per cap bucket (micro excluded).
 LOSERS_TOP_N: dict[str, int] = {
     "mega": 15,
-    "large": 10,
-    "mid_small": 10,
+    "large": 12,
+    "mid": 10,
+    "small": 5,
 }
-LOSERS_CAP_BUCKETS: tuple[str, ...] = ("mega", "large", "mid_small")
+LOSERS_CAP_BUCKETS: tuple[str, ...] = ("mega", "large", "mid", "small")
+LOSERS_EXCLUDED_INDUSTRIES = frozenset({"Shell Companies"})
+# Largest $ market-cap decline (>= LOSERS_CAP_LOST_MIN_CAP) not already in a dr_1 slice.
+LOSERS_CAP_LOST_N = 10
+LOSERS_CAP_LOST_MIN_CAP = 20_000_000_000
+# Industry breadth over the liquid >= $2B universe; weakest industries get a Perplexity probe.
+LOSERS_BREADTH_MIN_CAP = 2_000_000_000
+LOSERS_BREADTH_MIN_N = 4
+LOSERS_BREADTH_ROWS = 15
+LOSERS_INDUSTRY_PROBES = 5
+LOSERS_INDUSTRY_PROBE_MAX_MEDIAN = -1.5
+LOSERS_ETFS: tuple[str, ...] = (
+    "SPY", "QQQ", "DIA", "IWM", "^VIX", "TLT", "GLD", "USO",
+    "XLK", "XLC", "XLY", "XLP", "XLF", "XLV", "XLI", "XLE", "XLB", "XLU", "XLRE",
+    "SMH", "IGV", "CIBR", "SKYY", "KRE", "XBI", "ITA", "ITB", "XRT", "IYT", "ARKK",
+)
 
 # Mirrors backend/app.py MARKET_CAP_CATEGORIES (micro excluded from brief universe).
 MARKET_CAP_CATEGORIES: dict[str, dict[str, int | None]] = {

@@ -234,6 +234,52 @@ BROAD_PROBES: list[dict[str, str]] = [
               "rebalances, lockup expiries from the brief date through the next 5 NYSE sessions."},
 ]
 
+# Losers brief (px_losers.py) only: market-side research on why stocks fell.
+LOSERS_PROBES: list[dict[str, str]] = [
+    {"slug": "selloff_drivers", "group": "macro", "window": "session",
+     "label": "Why stocks fell: session drivers",
+     "focus": "S&P 500, Nasdaq, Dow, Russell 2000, PHLX SOX closes (level, % change) and intraday "
+              "path (high/low, reversal time); the reasons wire services and market wraps give for "
+              "the decline or for the weakest groups (economic data vs consensus, Treasury yields, "
+              "Fed speakers with quotes, oil, dollar, geopolitics, tariffs, AI-trade or momentum "
+              "unwind, rotation, options expiry, rebalancing); S&P sector laggards with % moves; "
+              "named strategists explaining the selling, with quotes."},
+    {"slug": "decliners_roundup", "group": "corporate", "window": "session",
+     "label": "Biggest decliners roundup",
+     "focus": "US stocks >= $2B market cap with the biggest declines in the regular session (CNBC "
+              "'stocks making the biggest moves', MarketWatch, Barron's, Investopedia, Reuters, "
+              "Bloomberg movers): % move and the stated catalyst for each — earnings misses, "
+              "guidance cuts, downgrades, offerings, failed trials, lawsuits, short reports, "
+              "sympathy moves (name the company whose event caused it)."},
+    {"slug": "downgrades_cuts", "group": "corporate", "window": "session",
+     "label": "Downgrades, PT cuts, short reports",
+     "focus": "Downgrades, negative initiations, price-target cuts and sector-wide bearish notes "
+              "for US stocks >= $2B on the session date and the brief date: firm, analyst, rating "
+              "old → new, PT old → new, thesis in one line, stock move. Short-seller reports "
+              "(firm, allegation, stock move)."},
+    {"slug": "ah_decliners", "group": "corporate", "window": "premarket",
+     "label": "After-hours & pre-market decliners",
+     "focus": "US stocks >= $1B falling after hours on the session date or pre-market on the "
+              "brief date: % move, time quoted, and catalyst (earnings or revenue miss, guidance "
+              "cut, offering, CEO/CFO exit, withdrawn deal, FDA setback, downgrade)."},
+]
+
+
+def losers_industry_probe(ind: dict[str, Any]) -> dict[str, str]:
+    worst = ", ".join(f"{t} {m:+.1f}%" for t, m in ind["worst"])
+    slug = "".join(c if c.isalnum() else "_" for c in ind["industry"].lower()).strip("_")[:24]
+    return {
+        "slug": f"ind_{slug}", "group": "themes", "window": "session",
+        "label": f"Industry selloff: {ind['industry']}",
+        "focus": f"Why US-listed {ind['industry']} stocks ({ind['sector']}) fell in the session: "
+                 f"{ind['n']} names >= $2B, median {ind['median_1d']:+.2f}%, {ind['pct_down']}% "
+                 f"down; weakest {worst}. Find the shared catalyst (peer earnings or guidance, "
+                 "commodity or input prices, policy, regulation, tariffs, competitor/customer news, "
+                 "industry data, sector downgrades) and name every stock it moved with its move. "
+                 "If reports give different reasons, list each with its source.",
+    }
+
+
 COMPACT_GROUPS: dict[str, str] = {
     "macro": "Macro, rates, commodities, crypto, geopolitics, calendar",
     "corporate": "Movers, earnings, analyst actions, deals, FDA, sector company news",

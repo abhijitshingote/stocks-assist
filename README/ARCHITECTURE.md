@@ -10,7 +10,7 @@ LLM pipelines run inside the **backend** container as Python modules (not separa
 |--------|---------|--------------|
 | `daily_screener/` | Momentum + news + judge shortlist | `app.pipeline_runs` (`daily_screener`) |
 | `market_brief/perplexity_brief.py` | Pre-market brief: DB universe + tape → Perplexity research → Sonnet (`/market-brief`) | `app.briefs` (`daily`/`perplexity`) |
-| `market_brief/px_losers.py` | R1D losers brief: bottom `dr_1` per cap bucket → Perplexity ticker research → Sonnet | `app.briefs` (`losers`/`perplexity`) |
+| `market_brief/px_losers.py` | R1D losers brief: bottom `dr_1` per cap bucket + largest $ cap lost, DB breadth → Perplexity ticker + market/industry research → Sonnet | `app.briefs` (`losers`/`perplexity`) |
 | `market_brief/narratives.py` | What moved markets, across published daily briefs (`/narratives`) | `app.pipeline_runs` (`narratives`) |
 | `theme_discovery/` | Weekly screeners (mid/large/mega) → news per stock → themes (Opus, 2 passes + prior runs' themes) → probe per theme (`/theme-discovery`) | `app.pipeline_runs` (`theme_discovery`) |
 
@@ -134,7 +134,7 @@ See `daily_screener/README.md` for flags and QA loop.
 
 ### Market brief (`market_brief/`)
 
-Perplexity only (Benzinga/Massive retired 2026-10). `perplexity_brief.py`: DB screener universe (`screener_universe.py`: r1d, vol_spike_5d, main_view_ti65) + OHLC tape (`tape.py`) → Perplexity `sonar-pro` (broad probes + ticker batches → thread follow-ups → gap fills, `01_research/`) → fact ledger → Sonnet with `STEP4_SYSTEM_PROMPT` → coverage audit → revise → `02_brief.md`. `px_losers.py`: bottom `dr_1` per cap bucket (`losers_universe.py`) → ticker research + gap fills → Sonnet with `prompts/losers_synthesis.md`. Both publish to `app.briefs`; `status.json` + `run_costs.json` in the scratch dir drive the UI progress/cost panel while running. See `market_brief/README.md`.
+Perplexity only (Benzinga/Massive retired 2026-10). `perplexity_brief.py`: DB screener universe (`screener_universe.py`: r1d, vol_spike_5d, main_view_ti65) + OHLC tape (`tape.py`) → Perplexity `sonar-pro` (broad probes + ticker batches → thread follow-ups → gap fills, `01_research/`) → fact ledger → Sonnet with `STEP4_SYSTEM_PROMPT` → coverage audit → revise → `02_brief.md`. `px_losers.py`: bottom `dr_1` per cap bucket + largest $ market-cap declines and sector/industry/ETF breadth (`losers_universe.py`) → ticker research + market/weak-industry probes + gap fills → Sonnet with `prompts/losers_synthesis.md`. Both publish to `app.briefs`; `status.json` + `run_costs.json` in the scratch dir drive the UI progress/cost panel while running. See `market_brief/README.md`.
 
 ## `app` schema (user data + published outputs)
 

@@ -1,8 +1,10 @@
-"""R1D losers brief: bottom ``dr_1`` names by cap bucket → Perplexity per-ticker research → Sonnet.
+"""R1D losers brief: bottom ``dr_1`` names by cap bucket + largest $ market-cap declines, DB
+breadth (sectors, weakest industries, ETFs) → Perplexity research → Sonnet.
 
 Same research machinery as ``perplexity_brief`` (ticker batches + gap fills for names with no
-catalyst found), written with ``prompts/losers_synthesis.md``. Published to ``app.briefs``
-(kind ``losers``, source ``perplexity``).
+catalyst found) plus market probes (``P.LOSERS_PROBES``) and one probe per weakest industry,
+written with ``prompts/losers_synthesis.md``. Published to ``app.briefs`` (kind ``losers``,
+source ``perplexity``).
 
     docker compose exec backend python -m market_brief.px_losers
     docker compose exec backend python -m market_brief.px_losers --date 2026-10-16 --skip-research
@@ -13,6 +15,7 @@ Working dir: ``user_data/market_brief_perplexity_losers/<date>/``.
 from __future__ import annotations
 
 import argparse
+import json
 import logging
 import shutil
 from datetime import datetime
@@ -22,13 +25,20 @@ from typing import Any
 from market_brief import config
 from market_brief import px_prompts as P
 from market_brief import status as status_mod
-from market_brief.losers_universe import build_losers_universe, render_losers_markdown
+from market_brief.losers_universe import (
+    build_breadth,
+    build_losers_universe,
+    probe_industries,
+    render_breadth_markdown,
+    render_losers_markdown,
+)
 from market_brief.perplexity_brief import (
     ANTHROPIC_SYNTH_MODELS,
     BATCH_SIZE,
     RESEARCH_MODEL,
     LockedTracker,
     PerplexityCall,
+    _block,
     _cap_label,
     _setup_logging,
     build_ticker_ledger,
@@ -47,16 +57,28 @@ logger = logging.getLogger(__name__)
 
 OUTPUTS_DIR = config.USER_DATA_DIR / "market_brief_perplexity_losers"
 SYSTEM_PROMPT = (config.PACKAGE_DIR / "prompts" / "losers_synthesis.md").read_text(encoding="utf-8").strip()
+SYNTH_MAX_TOKENS = 24_000
 
 
-def _user_message(*, asof: str, cutoff: str, losers_table: str, tape_block: str, research: str) -> str:
+def _user_message(*, asof: str, cutoff: str, losers_table: str, tape_block: str, breadth: str,
+                  market_research: str, research: str) -> str:
     return (
         f"<date>{asof} (brief cutoff {cutoff} ET)</date>\n\n"
+        f"<breadth>\n{breadth}\n</breadth>\n\n"
         f"<losers_table>\n{losers_table}\n\n{tape_block}\n</losers_table>\n\n"
+        f"<market_research>\n{market_research or '(none)'}\n</market_research>\n\n"
         f"<ticker_research>\n{research}\n</ticker_research>\n\n"
-        "Write the R1D losers brief. Source scope is the ticker research only — "
-        "do not use macro news."
+        "Write the R1D losers brief."
     )
+
+
+def _probe_jobs(breadth: dict[str, Any], session_date: str, asof: str, cutoff: str) -> list[dict[str, Any]]:
+    probes = [*P.LOSERS_PROBES, *(P.losers_industry_probe(d) for d in probe_industries(breadth))]
+    return [
+        {"name": f"a_{p['slug']}", "kind": "channel", "group": p["group"], "window": p["window"],
+         "prompt": P.channel_prompt(p, session_date, asof, cutoff)}
+        for p in probes
+    ]
 
 
 def _batches(tickers: list[str], size: int) -> list[tuple[str, list[str]]]:
@@ -73,6 +95,10 @@ def _run(args: argparse.Namespace, asof: str, cutoff: str, outdir: Path) -> int:
     (outdir / "losers.md").write_text(losers_md, encoding="utf-8")
     session_date, moves, tape_block = load_tape(asof, tickers)
     (outdir / "tape.md").write_text(tape_block, encoding="utf-8")
+    breadth = build_breadth(session_date)
+    breadth_md = render_breadth_markdown(breadth)
+    (outdir / "breadth.md").write_text(breadth_md, encoding="utf-8")
+    (outdir / "breadth.json").write_text(json.dumps(breadth, indent=2), encoding="utf-8")
 
     def table(syms: list[str]) -> str:
         return P.tape_table(syms, lineage, moves, _cap_label)
@@ -96,8 +122,11 @@ def _run(args: argparse.Namespace, asof: str, cutoff: str, outdir: Path) -> int:
              "prompt": P.ticker_batch_prompt(table(syms), session_date, asof, cutoff)}
             for name, syms in _batches(tickers, args.batch_size)
         ]
-        failed += run_research(jobs, research_dir, pplx, windows, args.model, "Tickers")
-        if len(failed) == len(jobs):
+        probe_jobs = _probe_jobs(breadth, session_date, asof, cutoff)
+        logger.info("Market probes: %d: %s", len(probe_jobs), ", ".join(j["name"] for j in probe_jobs))
+        failed += run_research([*probe_jobs, *jobs], research_dir, pplx, windows, args.model,
+                               "Tickers + market")
+        if all(j["name"] in failed for j in jobs):
             raise RuntimeError(f"All {len(jobs)} ticker searches failed (see run.log)")
 
         sections = ticker_sections(load_research(research_dir))
@@ -112,14 +141,17 @@ def _run(args: argparse.Namespace, asof: str, cutoff: str, outdir: Path) -> int:
         ]
         failed += run_research(gap_jobs, research_dir, pplx, windows, args.model, "Gap fills")
 
-    ledger = build_ticker_ledger(lineage, moves, ticker_sections(load_research(research_dir)))
+    research = load_research(research_dir)
+    ledger = build_ticker_ledger(lineage, moves, ticker_sections(research))
+    market = "\n\n".join(_block(r) for r in research if r.get("kind") == "channel")
     user_msg = _user_message(asof=asof, cutoff=cutoff, losers_table=losers_md, tape_block=tape_block,
-                             research=ledger)
+                             breadth=breadth_md, market_research=market, research=ledger)
     (outdir / "02_synth_input.md").write_text(user_msg, encoding="utf-8")
     step = f"synthesis_{args.synth}"
     status_mod.write_status(outdir, "running", stage=step)
     pplx.tracker.set_current_step(step)
-    brief = claude(ANTHROPIC_SYNTH_MODELS[args.synth], SYSTEM_PROMPT, user_msg, step, pplx.tracker)
+    brief = claude(ANTHROPIC_SYNTH_MODELS[args.synth], SYSTEM_PROMPT, user_msg, step, pplx.tracker,
+                   max_tokens=SYNTH_MAX_TOKENS)
     (outdir / "02_brief.md").write_text(brief, encoding="utf-8")
 
     tracker = pplx.tracker

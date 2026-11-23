@@ -1,8 +1,11 @@
-"""R1D losers universe from DB (bottom dr_1 by cap bucket) for ``market_brief.px_losers``."""
+"""R1D losers universe from DB for ``market_brief.px_losers``: bottom dr_1 by cap bucket, largest
+$ market-cap decline, and industry / sector / ETF breadth."""
 
 from __future__ import annotations
 
 import logging
+import statistics
+from collections import defaultdict
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -16,7 +19,10 @@ logger = logging.getLogger(__name__)
 _CAP_LABELS = {
     "mega": "Mega cap",
     "large": "Large cap",
+    "mid": "Mid cap",
+    "small": "Small cap",
     "mid_small": "Mid & small cap",
+    "cap_lost": "$ market cap lost",
 }
 
 
@@ -73,6 +79,19 @@ def _fmt_price(v: float | None) -> str:
     return f"${v:,.2f}" if v < 1000 else f"${v:,.0f}"
 
 
+def _cap_change(market_cap: Any, dr_1: Any) -> float | None:
+    """$ change in market cap over the session; ``market_cap`` is post-move."""
+    if market_cap is None or dr_1 is None or dr_1 <= -100:
+        return None
+    return float(market_cap) * float(dr_1) / (100.0 + float(dr_1))
+
+
+def _fmt_bn(v: float | None) -> str:
+    if v is None:
+        return "—"
+    return f"{'+' if v >= 0 else '−'}${abs(v) / 1e9:,.1f}B"
+
+
 def _fmt_vol_mult(v: float | None) -> str:
     if v is None:
         return "—"
@@ -105,6 +124,7 @@ def _selection_row(
         "dr_5": _round(getattr(row, "dr_5", None)),
         "ti65": _round(getattr(row, "ti65", None)),
         "vol_vs_10d_avg": _round(getattr(row, "vol_vs_10d_avg", None)),
+        "cap_change": _cap_change(getattr(row, "market_cap", None), getattr(row, "dr_1", None)),
     }
 
 
@@ -126,8 +146,9 @@ def _apply_liquidity_metrics(query, model):
 
 
 def _apply_industry_exclude_metrics(query, model):
-    if config.EXCLUDED_INDUSTRIES:
-        query = query.filter(~model.industry.in_(list(config.EXCLUDED_INDUSTRIES)))
+    excluded = config.EXCLUDED_INDUSTRIES | config.LOSERS_EXCLUDED_INDUSTRIES
+    if excluded:
+        query = query.filter(~model.industry.in_(list(excluded)))
     return query
 
 
@@ -156,6 +177,136 @@ def _query_bottom_r1d(session, cap_bucket: str, limit: int) -> list[dict[str, An
     return out
 
 
+def _liquid_rows(session, min_cap: int) -> list[Any]:
+    """Liquid names >= ``min_cap`` with a dr_1, one share class per company (most liquid kept)."""
+    from models import StockMetrics
+
+    q = session.query(StockMetrics).filter(
+        StockMetrics.dr_1.isnot(None),
+        StockMetrics.market_cap >= min_cap,
+    )
+    q = _apply_liquidity_metrics(q, StockMetrics)
+    q = _apply_industry_exclude_metrics(q, StockMetrics)
+    seen: set[str] = set()
+    out = []
+    for row in q.order_by(StockMetrics.dollar_volume.desc()).all():
+        key = (row.company_name or row.ticker).lower()
+        if key in seen:
+            continue
+        seen.add(key)
+        out.append(row)
+    return out
+
+
+def _query_cap_lost(rows: list[Any], exclude: set[str], limit: int) -> list[dict[str, Any]]:
+    ranked = sorted(
+        (r for r in rows
+         if r.market_cap >= config.LOSERS_CAP_LOST_MIN_CAP and r.dr_1 < 0 and r.ticker not in exclude),
+        key=lambda r: _cap_change(r.market_cap, r.dr_1) or 0.0,
+    )
+    return [
+        {**_selection_row(ticker=r.ticker, cap_bucket="cap_lost", rank=i, row=r), "sort_key": "cap_change"}
+        for i, r in enumerate(ranked[:limit], start=1)
+    ]
+
+
+def _group_stats(rows: list[Any]) -> dict[str, Any]:
+    moves = [float(r.dr_1) for r in rows]
+    worst = sorted(rows, key=lambda r: r.dr_1)[:3]
+    return {
+        "n": len(rows),
+        "median_1d": round(statistics.median(moves), 2),
+        "pct_down": round(100.0 * sum(m < 0 for m in moves) / len(moves)),
+        "cap_change": sum(_cap_change(r.market_cap, r.dr_1) or 0.0 for r in rows),
+        "worst": [(r.ticker, round(float(r.dr_1), 1)) for r in worst],
+    }
+
+
+def build_breadth(session_date: str) -> dict[str, Any]:
+    """Market breadth, sector + weakest-industry stats (stock_metrics), sector/theme ETF moves."""
+    from market_brief.tape import _fetch_index
+
+    session = get_session()
+    try:
+        rows = _liquid_rows(session, config.LOSERS_BREADTH_MIN_CAP)
+        etfs = [q for s in config.LOSERS_ETFS if (q := _fetch_index(session, s, session_date))]
+    finally:
+        session.close()
+    if not rows:
+        return {}
+    moves = [float(r.dr_1) for r in rows]
+    by_sector: dict[str, list[Any]] = defaultdict(list)
+    by_industry: dict[tuple[str, str], list[Any]] = defaultdict(list)
+    for r in rows:
+        by_sector[r.sector or "—"].append(r)
+        by_industry[(r.industry or "—", r.sector or "—")].append(r)
+    industries = [
+        {"industry": ind, "sector": sec, **_group_stats(rs)}
+        for (ind, sec), rs in by_industry.items() if len(rs) >= config.LOSERS_BREADTH_MIN_N
+    ]
+    industries.sort(key=lambda d: d["median_1d"])
+    sectors = sorted(({"sector": s, **_group_stats(rs)} for s, rs in by_sector.items()),
+                     key=lambda d: d["median_1d"])
+    return {
+        "universe": {
+            "n": len(rows),
+            "advancers": sum(m > 0 for m in moves),
+            "decliners": sum(m < 0 for m in moves),
+            "median_1d": round(statistics.median(moves), 2),
+            "down_5": sum(m <= -5 for m in moves),
+            "up_5": sum(m >= 5 for m in moves),
+            "cap_change": sum(_cap_change(r.market_cap, r.dr_1) or 0.0 for r in rows),
+        },
+        "etfs": [{"symbol": q.ticker, "pct": round(q.pct_change, 2), "close": q.close} for q in etfs],
+        "sectors": sectors,
+        "industries": industries,
+    }
+
+
+def probe_industries(breadth: dict[str, Any]) -> list[dict[str, Any]]:
+    """Weak industries ranked by median 1D × √n, so broad selloffs beat 4-name groups."""
+    weak = [d for d in breadth.get("industries") or []
+            if d["median_1d"] <= config.LOSERS_INDUSTRY_PROBE_MAX_MEDIAN]
+    weak.sort(key=lambda d: d["median_1d"] * d["n"] ** 0.5)
+    return weak[: config.LOSERS_INDUSTRY_PROBES]
+
+
+def render_breadth_markdown(breadth: dict[str, Any]) -> str:
+    if not breadth:
+        return "# Breadth\n\n(no stock_metrics rows)\n"
+    u = breadth["universe"]
+    cap = config.LOSERS_BREADTH_MIN_CAP / 1e9
+    lines = [
+        "# Breadth",
+        "",
+        f"Liquid US stocks >= ${cap:.0f}B (one share class per company, "
+        f"{', '.join(sorted(config.EXCLUDED_INDUSTRIES)) or 'no'} industry excluded): "
+        f"**{u['n']}** names · advancers {u['advancers']} / decliners {u['decliners']} · "
+        f"median 1D {u['median_1d']:+.2f}% · <= -5%: {u['down_5']} · >= +5%: {u['up_5']} · "
+        f"net market cap change {_fmt_bn(u['cap_change'])}.",
+        "",
+    ]
+    if breadth["etfs"]:
+        lines += ["## Index, sector & theme ETFs (close-to-close)", "",
+                  " · ".join(f"{e['symbol']} {e['pct']:+.2f}%" for e in breadth["etfs"]), ""]
+    head = "| {k} | n | Median 1D | % down | $ cap chg | Worst |"
+    sep = "|---|--:|--:|--:|--:|---|"
+
+    def row(name: str, d: dict[str, Any]) -> str:
+        worst = ", ".join(f"{t} {m:+.1f}%" for t, m in d["worst"])
+        return (f"| {name} | {d['n']} | {d['median_1d']:+.2f}% | {d['pct_down']}% | "
+                f"{_fmt_bn(d['cap_change'])} | {worst} |")
+
+    lines += ["## Sectors (weakest first)", "", head.format(k="Sector"), sep]
+    lines += [row(d["sector"], d) for d in breadth["sectors"]]
+    lines += ["", f"## Weakest industries (n >= {config.LOSERS_BREADTH_MIN_N}, by median 1D)", "",
+              head.format(k="Industry (sector)"), sep]
+    lines += [row(f"{d['industry']} ({d['sector']})", d)
+              for d in breadth["industries"][: config.LOSERS_BREADTH_ROWS]]
+    lines.append("")
+    return "\n".join(lines)
+
+
 def _build_lineage(
     asof: str,
     slices: list[LosersSlice],
@@ -173,10 +324,11 @@ def _build_lineage(
             }
     return {
         "asof": asof,
-        "source": "stock_metrics (DB) — bottom dr_1",
+        "source": "stock_metrics (DB) — bottom dr_1 + largest $ market cap lost",
         "cap_buckets": list(config.LOSERS_CAP_BUCKETS),
         "excludes_micro": True,
         "top_n_by_bucket": dict(config.LOSERS_TOP_N),
+        "cap_lost_n": config.LOSERS_CAP_LOST_N,
         "unique_tickers": len(assignments),
         "by_ticker": {
             sym: {
@@ -190,6 +342,7 @@ def _build_lineage(
                 "market_cap": data.get("market_cap"),
                 "company_name": data.get("company_name"),
                 "vol_vs_10d_avg": data.get("vol_vs_10d_avg"),
+                "cap_change": data.get("cap_change"),
             }
             for sym, data in sorted(assignments.items())
         },
@@ -208,33 +361,33 @@ def _build_lineage(
 def render_losers_markdown(slices: list[LosersSlice], lineage: dict[str, Any]) -> str:
     """Markdown table of R1D bottom names — passed to the losers synthesis."""
     n = lineage.get("unique_tickers", 0)
+    tops = ", ".join(f"{b} top {config.LOSERS_TOP_N[b]}" for b in config.LOSERS_CAP_BUCKETS)
     lines = [
         "# R1D Losers",
         "",
-        f"**{n}** symbols — bottom `dr_1` by cap bucket (micro excluded). "
-        f"mega top {config.LOSERS_TOP_N['mega']}, "
-        f"large top {config.LOSERS_TOP_N['large']}, "
-        f"mid+small top {config.LOSERS_TOP_N['mid_small']}.",
+        f"**{n}** symbols — bottom `dr_1` by cap bucket (micro excluded; {tops}) plus the "
+        f"{config.LOSERS_CAP_LOST_N} largest $ market-cap declines >= "
+        f"${config.LOSERS_CAP_LOST_MIN_CAP / 1e9:.0f}B not already listed.",
         "",
         "Bold = |1D| ≥10%.",
         "",
     ]
 
-    cap_order = {cap: i for i, cap in enumerate(config.LOSERS_CAP_BUCKETS)}
+    cap_order = {cap: i for i, cap in enumerate((*config.LOSERS_CAP_BUCKETS, "cap_lost"))}
     for sl in sorted(slices, key=lambda s: cap_order.get(s.cap_bucket, 99)):
         if not sl.selection:
             continue
         lines.append(f"## {sl.label}")
         lines.append("")
         lines.append(
-            "| # | Ticker | 1D | 5D | Sector | Industry | Vol× | Mkt cap | Price |"
+            "| # | Ticker | 1D | 5D | Sector | Industry | Vol× | Mkt cap | $ cap chg | Price |"
         )
         lines.append(
-            "|--:|--------|---:|---:|--------|----------|-----:|--------:|------:|"
+            "|--:|--------|---:|---:|--------|----------|-----:|--------:|----------:|------:|"
         )
         for display_rank, row in enumerate(sl.selection, start=1):
             lines.append(
-                "| {rank} | **{ticker}** | {d1} | {d5} | {sec} | {ind} | {vol} | {mcap} | {px} |".format(
+                "| {rank} | **{ticker}** | {d1} | {d5} | {sec} | {ind} | {vol} | {mcap} | {chg} | {px} |".format(
                     rank=display_rank,
                     ticker=row["ticker"],
                     d1=_fmt_pct(row.get("dr_1")),
@@ -243,6 +396,7 @@ def render_losers_markdown(slices: list[LosersSlice], lineage: dict[str, Any]) -
                     ind=(row.get("industry") or "—")[:24],
                     vol=_fmt_vol_mult(row.get("vol_vs_10d_avg")),
                     mcap=_fmt_mcap(row.get("market_cap")),
+                    chg=_fmt_bn(row.get("cap_change")),
                     px=_fmt_price(row.get("current_price")),
                 )
             )
@@ -250,14 +404,13 @@ def render_losers_markdown(slices: list[LosersSlice], lineage: dict[str, Any]) -
 
     lines.append("## Master list (A–Z)")
     lines.append("")
-    lines.append("| Ticker | Cap | 1D | 5D | Sector |")
-    lines.append("|--------|-----|---:|---:|--------|")
+    lines.append("| Ticker | Mkt cap | 1D | 5D | Sector |")
+    lines.append("|--------|--------:|---:|---:|--------|")
     for sym, data in sorted((lineage.get("by_ticker") or {}).items()):
-        cap = data.get("label", "").split("·")[-1].strip() if data.get("label") else ""
         lines.append(
             "| **{t}** | {cap} | {d1} | {d5} | {sec} |".format(
                 t=sym,
-                cap=cap or data.get("section", "").split("/")[-1],
+                cap=_fmt_mcap(data.get("market_cap")),
                 d1=_fmt_pct(data.get("dr_1")),
                 d5=_fmt_pct(data.get("dr_5"), bold_threshold=15.0),
                 sec=(data.get("sector") or "—")[:28],
@@ -284,14 +437,23 @@ def build_losers_universe(
                     selection=_query_bottom_r1d(session, cap, limit),
                 )
             )
+        taken = {r["ticker"] for sl in slices for r in sl.selection}
+        cap_lost = _query_cap_lost(_liquid_rows(session, config.LOSERS_CAP_LOST_MIN_CAP), taken,
+                                   config.LOSERS_CAP_LOST_N)
+        slices.append(LosersSlice(
+            cap_bucket="cap_lost",
+            label=f"Top {config.LOSERS_CAP_LOST_N} · $ market cap lost · not in 1D slices",
+            selection=cap_lost,
+        ))
     finally:
         session.close()
 
     lineage = _build_lineage(asof, slices)
     fetch_symbols = sorted((lineage.get("by_ticker") or {}).keys())
     logger.info(
-        "losers universe: %d symbols (%s)",
+        "losers universe: %d symbols (%s, cap_lost=%d)",
         len(fetch_symbols),
         ", ".join(f"{cap}={config.LOSERS_TOP_N[cap]}" for cap in config.LOSERS_CAP_BUCKETS),
+        len(cap_lost),
     )
     return slices, lineage, fetch_symbols
