@@ -51,16 +51,25 @@ docker compose exec backend python -m market_brief.perplexity_brief --no-followu
 
 ## Losers brief (`px_losers.py`)
 
-Bottom `dr_1` per cap bucket from `stock_metrics` (`losers_universe.py`; `LOSERS_TOP_N` mega 15 / large 10 / mid_small 10, micro excluded, global liquidity + industry filters) → tape → Perplexity ticker batches (4/call, `P.ticker_batch_prompt`) → gap fills for names still without a catalyst (`select_gaps`, ≤15) → ticker ledger → Sonnet with `prompts/losers_synthesis.md` (one-liner, losers table with driver type, thematic/sector weakness, idiosyncratic movers, sector roll-up, watch). Source scope: ticker research only, no macro probes.
+Complements the daily brief, whose universe skews to winners on down days.
 
-~25 calls, ~$0.35, ~4 min.
+| Step | What | Where |
+|---|---|---|
+| Universe | Bottom `dr_1` per cap bucket from `stock_metrics` (`LOSERS_TOP_N` mega 15 / large 12 / mid 10 / small 5, micro excluded, global liquidity + industry filters + `LOSERS_EXCLUDED_INDUSTRIES`) + `LOSERS_CAP_LOST_N`=10 largest $ market-cap declines (>= $20B, `market_cap × dr_1 / (100 + dr_1)`) not already listed. One share class per company in the cap-lost slice. | `losers_universe.py` → `losers.md` |
+| Breadth (no LLM) | Liquid >= $2B universe: advancers/decliners, median 1D, net $ cap change; every sector and industries with n >= 4 (median 1D, % down, $ cap chg, worst 3); `LOSERS_ETFS` close-to-close from `index_prices`. | `build_breadth` → `breadth.md` / `.json` |
+| Research | Ticker batches (4/call) + `P.LOSERS_PROBES` (`a_selloff_drivers`, `a_decliners_roundup`, `a_downgrades_cuts`, `a_ah_decliners`) + `a_ind_<industry>` for the `LOSERS_INDUSTRY_PROBES`=5 weakest industries (median <= -1.5%, ranked by median × √n) → gap fills (`select_gaps`, ≤15) | `01_research/` |
+| Synthesis | Sonnet with `prompts/losers_synthesis.md`: one-liner, Tape & Breadth, Losers At a Glance (driver type), Thematic / Sector Weakness, Idiosyncratic Movers, After-hours & Pre-market Decliners, Sector Roll-up, Watch | `02_brief.md` |
+
+`narratives.parse_losers_brief` reads the one-liner, the `Losers At a Glance` rows (`Cap` = `Mega|Large|Mid|Small`) and `**Theme** → \`tag\`` blocks under Thematic; keep those formats.
+
+~38 calls, ~$0.60, ~6 min.
 
 ```bash
 docker compose exec backend python -m market_brief.px_losers                          # today
 docker compose exec backend python -m market_brief.px_losers --date 2026-10-16 --skip-research --synth opus
 ```
 
-**Scratch artifacts** (`user_data/market_brief_perplexity_losers/<date>/`): `losers.md` (universe table), `tape.md`, `01_research/`, `02_synth_input.md`, `02_brief.md`, `run_costs.json`, `status.json`, `run.log`, `subprocess.log`.
+**Scratch artifacts** (`user_data/market_brief_perplexity_losers/<date>/`): `losers.md` (universe table), `breadth.md` / `breadth.json`, `tape.md`, `01_research/`, `02_synth_input.md`, `02_brief.md`, `run_costs.json`, `status.json`, `run.log`, `subprocess.log`.
 
 ## Narratives (`narratives.py`)
 
@@ -78,4 +87,4 @@ docker compose exec backend python -m market_brief.narratives --rescore  # re-po
 
 ## Config (`config.py`)
 
-Paths (`USER_DATA_DIR` scratch root), ticker universe (`TICKER_UNIVERSE_*`, `VOLSPIKE_GAPPER_WINDOW_DAYS`), losers universe (`LOSERS_*`), `MARKET_CAP_CATEGORIES`, liquidity (`LIQUIDITY_MIN_*`) and `EXCLUDED_INDUSTRIES`. Models, batch size, gap thresholds: top of `perplexity_brief.py`.
+Paths (`USER_DATA_DIR` scratch root), ticker universe (`TICKER_UNIVERSE_*`, `VOLSPIKE_GAPPER_WINDOW_DAYS`), losers universe + breadth + probes (`LOSERS_*`), `MARKET_CAP_CATEGORIES`, liquidity (`LIQUIDITY_MIN_*`) and `EXCLUDED_INDUSTRIES`. Models, batch size, gap thresholds: top of `perplexity_brief.py`.
