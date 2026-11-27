@@ -88,6 +88,26 @@
         <div class="label">Down 4%+ Today</div>
         <div class="value ret-neg" id="down4pct">—</div>
       </div>
+      <div class="home-breadth-stat">
+        <div class="label">Adv / Dec</div>
+        <div class="value" id="advDec">—</div>
+        <div class="sub" id="advDecNet">—</div>
+      </div>
+      <div class="home-breadth-stat">
+        <div class="label">A/D Line 5D</div>
+        <div class="value" id="adLine5d">—</div>
+        <div class="sub" id="adLine">—</div>
+      </div>
+      <div class="home-breadth-stat">
+        <div class="label">52W Highs / Lows</div>
+        <div class="value" id="newHighsLows">—</div>
+        <div class="sub" id="newHighsLowsNet">—</div>
+      </div>
+      <div class="home-breadth-stat">
+        <div class="label">McClellan Osc</div>
+        <div class="value" id="mcclellan">—</div>
+        <div class="sub" id="mcclellanChg">—</div>
+      </div>
     </div>
     <div class="home-breadth-chart-box">
       <div class="home-sub-label">SPY (S&amp;P 500)</div>
@@ -100,6 +120,18 @@
     <div class="home-breadth-chart-box">
       <div class="home-sub-label">Daily 4%+ Movers <span class="home-movers-tip" id="moversTooltip"></span></div>
       <div class="home-breadth-chart" id="moversChartContainer"></div>
+    </div>
+    <div class="home-breadth-chart-box">
+      <div class="home-sub-label">Advance / Decline Line <span class="home-movers-tip" id="adTooltip"></span></div>
+      <div class="home-breadth-chart" id="adChartContainer"></div>
+    </div>
+    <div class="home-breadth-chart-box">
+      <div class="home-sub-label">52W New Highs vs Lows <span class="home-movers-tip" id="hlTooltip"></span></div>
+      <div class="home-breadth-chart" id="hlChartContainer"></div>
+    </div>
+    <div class="home-breadth-chart-box">
+      <div class="home-sub-label">McClellan Oscillator <span class="home-movers-tip" id="mcoTooltip"></span></div>
+      <div class="home-breadth-chart" id="mcoChartContainer"></div>
     </div>
   </div>
 {% endblock %}

@@ -13,6 +13,7 @@
   let moversChart = null;
   let dmaSeries = {};
   let moversSeries = {};
+  let internalsCharts = [];
   let activeChart = null;
   let activeSection = null;
   let sectorTimeframe = 'dr_1';
@@ -409,6 +410,7 @@
 
       breadthData = data;
       updateBreadthStats(data.latest);
+      updateInternalsStats(data.history);
       initBreadthCharts();
     } catch (error) {
       console.error('Error loading breadth data:', error);
@@ -430,9 +432,144 @@
     document.getElementById('down4pct').textContent = latest.down_4pct?.toLocaleString() || '0';
   }
 
+  function internalsRows(history) {
+    return (history || []).filter(d => d.advances !== null && d.advances !== undefined);
+  }
+
+  function fmtSigned(val) {
+    return (val >= 0 ? '+' : '') + val.toLocaleString();
+  }
+
+  function setSignedStat(id, text, sign) {
+    const el = document.getElementById(id);
+    el.textContent = text;
+    el.className = 'value ' + (sign >= 0 ? 'ret-pos' : 'ret-neg');
+  }
+
+  function updateInternalsStats(history) {
+    const rows = internalsRows(history);
+    if (rows.length === 0) return;
+    const last = rows[rows.length - 1];
+    const prev = rows[rows.length - 2];
+    const ago5 = rows[rows.length - 6];
+
+    const net = last.advances - last.declines;
+    setSignedStat('advDec', `${last.advances.toLocaleString()} / ${last.declines.toLocaleString()}`, net);
+    document.getElementById('advDecNet').textContent = `net ${fmtSigned(net)}`;
+
+    if (ago5) {
+      const chg = last.ad_line - ago5.ad_line;
+      setSignedStat('adLine5d', fmtSigned(chg), chg);
+    }
+    document.getElementById('adLine').textContent = `line ${last.ad_line.toLocaleString()}`;
+
+    const hlNet = last.new_highs_52w - last.new_lows_52w;
+    setSignedStat('newHighsLows', `${last.new_highs_52w} / ${last.new_lows_52w}`, hlNet);
+    document.getElementById('newHighsLowsNet').textContent = `net ${fmtSigned(hlNet)}`;
+
+    setSignedStat('mcclellan', last.mcclellan_osc.toFixed(1), last.mcclellan_osc);
+    if (prev) {
+      const chg = last.mcclellan_osc - prev.mcclellan_osc;
+      document.getElementById('mcclellanChg').textContent = `${chg >= 0 ? '+' : ''}${chg.toFixed(1)} 1D`;
+    }
+  }
+
+  function createInternalsChart(containerId) {
+    const container = document.getElementById(containerId);
+    const chart = LightweightCharts.createChart(container, {
+      width: container.clientWidth,
+      height: BREADTH_CHART_HEIGHT,
+      layout: {
+        background: { type: 'solid', color: 'transparent' },
+        textColor: '#8b949e',
+        fontFamily: "'JetBrains Mono', monospace",
+      },
+      grid: {
+        vertLines: { color: 'rgba(48, 54, 61, 0.3)' },
+        horzLines: { color: 'rgba(48, 54, 61, 0.3)' },
+      },
+      rightPriceScale: {
+        borderColor: '#30363d',
+        scaleMargins: { top: 0.1, bottom: 0.1 },
+        minimumWidth: 70,
+      },
+      timeScale: {
+        borderColor: '#30363d',
+        timeVisible: true,
+      },
+      handleScroll: false,
+      handleScale: false,
+    });
+
+    const resizeObserver = new ResizeObserver(() => {
+      chart.applyOptions({ width: container.clientWidth });
+      requestAnimationFrame(syncAllBreadthCharts);
+    });
+    resizeObserver.observe(container);
+
+    internalsCharts.push(chart);
+    return chart;
+  }
+
+  function bindInternalsTooltip(chart, tooltipId, lookup, render) {
+    chart.subscribeCrosshairMove(param => {
+      const tooltip = document.getElementById(tooltipId);
+      const row = param && param.time && param.point !== undefined ? lookup[param.time] : null;
+      tooltip.innerHTML = row ? render(row) : '';
+    });
+  }
+
+  function initInternalsCharts() {
+    const rows = internalsRows(breadthData.history);
+    if (rows.length === 0) return;
+    const lookup = {};
+    rows.forEach(d => { lookup[d.date] = d; });
+    const seriesOpts = { priceLineVisible: false, lastValueVisible: false };
+
+    const adChart = createInternalsChart('adChartContainer');
+    adChart.addLineSeries({ ...seriesOpts, color: '#58a6ff', lineWidth: 2, priceFormat: { type: 'price', precision: 0, minMove: 1 } })
+      .setData(rows.map(d => ({ time: d.date, value: d.ad_line })));
+    bindInternalsTooltip(adChart, 'adTooltip', lookup, d =>
+      `${d.ad_line.toLocaleString()} &nbsp; <span style="color:#3fb950">▲ ${d.advances}</span> &nbsp; <span style="color:#f85149">▼ ${d.declines}</span>`);
+
+    const hlChart = createInternalsChart('hlChartContainer');
+    hlChart.addHistogramSeries({ ...seriesOpts, color: '#3fb950', priceFormat: { type: 'volume' } })
+      .setData(rows.map(d => ({ time: d.date, value: d.new_highs_52w })));
+    hlChart.addHistogramSeries({ ...seriesOpts, color: '#f85149', priceFormat: { type: 'volume' } })
+      .setData(rows.map(d => ({ time: d.date, value: -d.new_lows_52w })));
+    bindInternalsTooltip(hlChart, 'hlTooltip', lookup, d =>
+      `<span style="color:#3fb950">▲ ${d.new_highs_52w}</span> &nbsp; <span style="color:#f85149">▼ ${d.new_lows_52w}</span>`);
+
+    const mcoChart = createInternalsChart('mcoChartContainer');
+    const mcoSeries = mcoChart.addHistogramSeries(seriesOpts);
+    mcoSeries.setData(rows.map(d => ({
+      time: d.date,
+      value: d.mcclellan_osc,
+      color: d.mcclellan_osc >= 0 ? '#3fb950' : '#f85149',
+    })));
+    [100, -100].forEach(price => mcoSeries.createPriceLine({
+      price,
+      color: '#8b949e',
+      lineWidth: 1,
+      lineStyle: LightweightCharts.LineStyle.Dashed,
+      axisLabelVisible: true,
+    }));
+    bindInternalsTooltip(mcoChart, 'mcoTooltip', lookup, d => d.mcclellan_osc.toFixed(1));
+
+    internalsCharts.forEach(chart => {
+      chart.timeScale().fitContent();
+      chart.timeScale().subscribeVisibleTimeRangeChange(syncTimeRange);
+    });
+  }
+
+  function allBreadthCharts() {
+    return [spyChart, dmaChart, moversChart, ...internalsCharts].filter(c => c);
+  }
+
   async function initBreadthCharts() {
     initDmaChart();
     initMoversChart();
+    initInternalsCharts();
     await initSpyChart();
     syncAllBreadthCharts();
   }
@@ -444,7 +581,7 @@
     const endDate = breadthData.history[breadthData.history.length - 1].date;
     const timeRange = { from: startDate, to: endDate };
 
-    [spyChart, dmaChart, moversChart].forEach(chart => {
+    allBreadthCharts().forEach(chart => {
       if (chart && chart.timeScale()) {
         chart.timeScale().setVisibleRange(timeRange);
       }
@@ -545,7 +682,7 @@
     if (isSyncing || !timeRange) return;
     isSyncing = true;
 
-    [spyChart, dmaChart, moversChart].filter(c => c).forEach(chart => {
+    allBreadthCharts().forEach(chart => {
       if (chart.timeScale()) {
         chart.timeScale().setVisibleRange(timeRange);
       }

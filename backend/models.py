@@ -552,6 +552,17 @@ class MarketBreadth(Base):
     # Stocks with 4%+ daily moves
     up_4pct = Column(Integer)
     down_4pct = Column(Integer)
+
+    # Advance/decline vs prior close; ad_line = cumulative (advances - declines)
+    advances = Column(Integer)
+    declines = Column(Integer)
+    ad_line = Column(Integer)
+    # EMA19 - EMA39 of (advances - declines)
+    mcclellan_osc = Column(Float)
+
+    # high/low at 252-session extreme (only tickers with >= 252 sessions)
+    new_highs_52w = Column(Integer)
+    new_lows_52w = Column(Integer)
     
     # Total stocks counted (for percentage calculations)
     total_stocks = Column(Integer)

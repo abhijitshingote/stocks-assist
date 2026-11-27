@@ -76,7 +76,7 @@ Biotech is not dropped in the API. Every screener has a default-on `− Biotech`
 |--------|------|-------|
 | GET | `/api/sector-performance` | ETF/index `dr_1/5/20/60` from `index_prices` |
 | GET | `/api/homepage` | Main indices, commodities, risk-on/off sectors + 50/200 DMA distance |
-| GET | `/api/market-breadth` | 1Y `market_breadth` series |
+| GET | `/api/market-breadth` | 1Y `market_breadth` series (DMA %, 4% movers, A/D, A/D line, McClellan, 52W highs/lows) |
 | GET | `/api/index-ohlc/<symbol>` | `index_prices` OHLC (~800d) for charts |
 | GET | `/api/vix-latest` | `^VIX` latest close + change |
 | GET | `/api/treasury-10y` | Scraped US10Y yield (CNBC) |

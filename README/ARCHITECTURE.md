@@ -90,7 +90,8 @@ Typical daily chain (order matters):
 | `stock_volspike_gapper` | `volspike_gapper_update` | Vol/gap screens, `daily_screener` s1 |
 | `main_view` | `main_view_update` | Main view / technical screener UI |
 | `ticker_moving_averages` | `ticker_moving_averages_update` | Charts (dma/ema), market breadth |
-| `rs_screener`, `market_breadth` | respective updates | RS / breadth views |
+| `rs_screener` | `rs_screener_update` | RS views |
+| `market_breadth` | `market_breadth_update` (non-ETF active stocks, one row per session) | Home breadth section (desktop `/`, mobile `/m/`): % above 50/200 DMA, ±4% movers, advances/declines, `ad_line` (cumulative), `mcclellan_osc` (EMA19−EMA39 of A−D), 252-session `new_highs_52w`/`new_lows_52w` |
 | `revenue_acceleration` | `revenue_accel_update` (from `earnings`) | `/rev-accel` |
 
 Schema + ORM: `backend/models.py`. Shared DB access pattern in `db_scripts/*` (SQLAlchemy, same `DATABASE_URL`).
