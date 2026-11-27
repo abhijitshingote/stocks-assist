@@ -430,11 +430,11 @@
     document.getElementById('down4pct').textContent = latest.down_4pct?.toLocaleString() || '0';
   }
 
-  function initBreadthCharts() {
-    initSpyChart();
+  async function initBreadthCharts() {
     initDmaChart();
     initMoversChart();
-    setTimeout(syncAllBreadthCharts, 100);
+    await initSpyChart();
+    syncAllBreadthCharts();
   }
 
   function syncAllBreadthCharts() {
@@ -493,6 +493,7 @@
       rightPriceScale: {
         borderColor: '#30363d',
         scaleMargins: { top: 0.1, bottom: 0.1 },
+        minimumWidth: 70,
       },
       timeScale: {
         borderColor: '#30363d',
@@ -516,6 +517,7 @@
     const resizeObserver = new ResizeObserver(() => {
       if (spyChart) {
         spyChart.applyOptions({ width: container.clientWidth });
+        requestAnimationFrame(syncAllBreadthCharts);
       }
     });
     resizeObserver.observe(container);
@@ -570,6 +572,7 @@
       rightPriceScale: {
         borderColor: '#30363d',
         scaleMargins: { top: 0.1, bottom: 0.1 },
+        minimumWidth: 70,
       },
       timeScale: {
         borderColor: '#30363d',
@@ -596,6 +599,7 @@
     const resizeObserver = new ResizeObserver(() => {
       if (dmaChart) {
         dmaChart.applyOptions({ width: container.clientWidth });
+        requestAnimationFrame(syncAllBreadthCharts);
       }
     });
     resizeObserver.observe(container);
@@ -621,6 +625,7 @@
       rightPriceScale: {
         borderColor: '#30363d',
         scaleMargins: { top: 0.1, bottom: 0.1 },
+        minimumWidth: 70,
       },
       timeScale: {
         borderColor: '#30363d',
@@ -643,6 +648,7 @@
     const resizeObserver = new ResizeObserver(() => {
       if (moversChart) {
         moversChart.applyOptions({ width: container.clientWidth });
+        requestAnimationFrame(syncAllBreadthCharts);
       }
     });
     resizeObserver.observe(container);
