@@ -39,8 +39,9 @@ def _client():
 _MODEL_ALIASES = {
     "claude-haiku-4-5": "claude-haiku-4-5",
     "claude-haiku": "claude-haiku-4-5",
-    "claude-sonnet": "claude-sonnet-4-5-20250929",
-    "claude-sonnet-4-5": "claude-sonnet-4-5-20250929",
+    "claude-sonnet": "claude-sonnet-4-6",
+    "claude-sonnet-4-5": "claude-sonnet-4-6",
+    "claude-sonnet-4-6": "claude-sonnet-4-6",
 }
 
 

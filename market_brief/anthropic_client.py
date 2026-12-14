@@ -15,7 +15,7 @@ from market_brief.cost_tracker import CostTracker
 
 logger = logging.getLogger(__name__)
 
-SONNET_MODEL = os.getenv("MARKET_BRIEF_SONNET_MODEL", "claude-sonnet-4-5-20250929")
+SONNET_MODEL = os.getenv("MARKET_BRIEF_SONNET_MODEL", "claude-sonnet-4-6")
 OPUS_MODEL = os.getenv("MARKET_BRIEF_OPUS_MODEL", "claude-opus-4-6")
 
 SONNET_LOGICAL = "claude-sonnet-4-5"
