@@ -34,7 +34,7 @@ import sys
 _REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
 if _REPO_ROOT not in sys.path:
     sys.path.insert(0, _REPO_ROOT)
-from app_store import artifacts as artifact_store, user as user_store  # noqa: E402
+from app_store import artifacts as artifact_store, brief_marks as brief_marks_store, user as user_store  # noqa: E402
 
 CHART_NOTE_MAX_LEN = 80
 CHART_NOTE_MAX_COUNT = 5
@@ -6289,6 +6289,33 @@ def market_brief_losers_generate():
 @app.route('/api/market-brief-losers/<date_str>/costs', methods=['GET'])
 def market_brief_losers_costs(date_str):
     return _market_brief_costs(date_str, 'losers')
+
+@app.route('/api/brief-marks', methods=['GET'])
+def brief_marks_list():
+    """Highlights from app.brief_marks: all, or one brief date (``?date=``)."""
+    date_str = request.args.get('date')
+    if date_str and not _valid_brief_date(date_str):
+        return jsonify({'error': 'Invalid date format. Use YYYY-MM-DD'}), 400
+    return jsonify({'marks': brief_marks_store.list_marks(date_str)})
+
+@app.route('/api/brief-marks', methods=['POST'])
+def brief_marks_add():
+    """Body: {date, kind, source, marks: [{pos, section, context, quote}]}."""
+    data = request.get_json(silent=True) or {}
+    date_str = data.get('date')
+    if not _valid_brief_date(date_str or ''):
+        return jsonify({'error': 'Invalid date format. Use YYYY-MM-DD'}), 400
+    try:
+        added = brief_marks_store.add_marks(date_str, data.get('kind'), data.get('source'), data.get('marks') or [])
+    except ValueError as e:
+        return jsonify({'error': str(e)}), 400
+    return jsonify({'marks': added})
+
+@app.route('/api/brief-marks/<int:mark_id>', methods=['DELETE'])
+def brief_marks_delete(mark_id):
+    if not brief_marks_store.delete_mark(mark_id):
+        return jsonify({'error': 'Not found'}), 404
+    return jsonify({'deleted': mark_id})
 
 # What moved markets (market_brief/narratives.py). Runs: app.pipeline_runs; live status: NARRATIVES_DIR/status.json.
 NARRATIVES_OUTPUTS_DIR = os.path.join(

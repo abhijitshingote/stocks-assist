@@ -71,7 +71,7 @@
       return `<article class="nv-row g${e.grade}">
         <div class="nv-when">${fmtDate(e.date)}${traded}</div>
         <div class="nv-event">
-          <div class="nv-head">${esc(e.headline)}</div>
+          <div class="nv-head">${e.pins && e.pins.length ? '<span class="nv-pin" title="From your brief highlights">★</span>' : ''}${esc(e.headline)}</div>
           ${e.why ? `<div class="nv-why">${esc(e.why)}</div>` : ''}
         </div>
         <div class="nv-prices">${prices(e)}</div>

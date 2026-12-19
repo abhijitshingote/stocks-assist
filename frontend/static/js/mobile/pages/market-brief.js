@@ -44,6 +44,11 @@
     const losersBtn = document.getElementById('btnLosers');
     if (losersBtn) losersBtn.addEventListener('click', () => runLosersBrief(currentDate));
     loadDateList();
+    BriefMarks.attach(document.getElementById('briefContent'), () => currentData && {
+      date: currentData.date,
+      source: currentData.markdown || currentData.json ? currentData.source : null,
+      losers_source: currentData.has_losers_brief ? currentData.losers_source : null,
+    });
   });
 
   function briefToday() {
@@ -181,8 +186,10 @@
         });
 
         if (!currentDate) {
-          const todayEntry = data.dates.find(d => d.date === briefTodayDate);
-          loadBrief(briefTodayDate, todayEntry ? (todayEntry.status || 'empty') : 'empty');
+          const urlDate = new URLSearchParams(location.search).get('date');
+          const start = data.dates.find(d => d.date === urlDate)
+            || data.dates.find(d => d.date === briefTodayDate);
+          loadBrief(start ? start.date : briefTodayDate, start ? (start.status || 'empty') : 'empty');
         }
       } else {
         briefTodayDate = briefTodayDate || briefToday();
@@ -318,11 +325,11 @@
 
     if (currentData.has_losers_brief && currentData.losers_markdown) {
       const src = currentData.losers_source ? ` · ${escapeHtml(sourceLabel(currentData.losers_source))}` : '';
-      return `<div class="section-h2">R1D Losers Brief${src}</div>${progress}
-        <div class="markdown-body">${simpleMarkdown(currentData.losers_markdown)}</div>`;
+      return `<div class="losers-brief-section"><div class="section-h2">R1D Losers Brief${src}</div>${progress}
+        <div class="markdown-body">${simpleMarkdown(currentData.losers_markdown)}</div></div>`;
     }
-    return `<div class="section-h2">R1D Losers Brief</div>${progress}
-      <p class="md-item-meta">No losers brief for this date.</p>`;
+    return `<div class="losers-brief-section"><div class="section-h2">R1D Losers Brief</div>${progress}
+      <p class="md-item-meta">No losers brief for this date.</p></div>`;
   }
 
   function renderFormatted() {

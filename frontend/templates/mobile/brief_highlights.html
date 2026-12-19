@@ -1,0 +1,17 @@
+{% extends "mobile/_shell.html" %}
+{% set page_title = 'Highlights' %}
+{% block title %}Brief highlights — Mobile{% endblock %}
+{% block page_styles %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/brief_marks.css') }}">
+{% endblock %}
+{% block content %}
+  <div class="utility-body utility-scroll">
+    <div class="bm-page bm-mobile" id="bmRoot">
+      {% include "_brief_highlights_body.html" %}
+    </div>
+  </div>
+{% endblock %}
+{% block page_scripts %}
+<script src="{{ url_for('static', filename='js/brief_highlights.js') }}"></script>
+<script>BriefHighlights.init({ rootId: 'bmRoot', mobile: true });</script>
+{% endblock %}

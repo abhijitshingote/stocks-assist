@@ -275,6 +275,17 @@ One layout system for all 15 desktop screener pages: shared shell + `screener.cs
 | **Config** | `brief_cfg` = `MARKET_BRIEF_CFG` in `frontend/app.py` (Jinja → JS `BRIEF_CFG`): `pageTitle`, `apiBase`, `showLosers`, `pdfPrefix`, `outputDir`, `runEta`, `sourceLabels`, `stageLabels`, `modelLabels` |
 | **Source** | Content from `app.briefs`. `.brief-source-badge` (`PX` / `BZ`, `L` = losers brief) on date items and the losers header; `#brief-source-toggle` (`.view-toggle`, hidden unless the date has 2 sources) reloads with `?source=` |
 | **Status** | Date list + progress banner read the scratch `status.json` (`status`, `stage`, `detail`, `error`) and `run_costs.json` via `<apiBase>/<date>/costs` (3s poll while running); losers via `/api/frontend/market-brief-losers/<date>/costs` |
+| **Highlights** | `static/js/brief_marks.js` — `BriefMarks.attach(contentEl, getCtx)` (desktop + mobile): text selection → `.bm-pop` "★ Remember" → `mark.bm-hl`; click a highlight → Remove. Re-applied whenever the content element's children are replaced. Daily vs losers by `.losers-brief-section`. `?date=` opens a date, `?mark=` scrolls to + flashes a mark. CSS `static/css/brief_marks.css` |
+
+### Brief Highlights
+| | |
+|---|---|
+| **File** | `templates/brief_highlights.html` (desktop) + `templates/mobile/brief_highlights.html`; shared body `templates/_brief_highlights_body.html` |
+| **CSS** | `static/css/brief_marks.css` (`.bm-*`; mobile overrides under `.bm-mobile`) |
+| **JS** | `static/js/brief_highlights.js` — `BriefHighlights.init({ rootId, mobile })` |
+| **Route** | `/brief-highlights`, `/m/brief-highlights` |
+| **Data** | `/api/frontend/brief-marks` → backend `/api/brief-marks` (`app.brief_marks`, no LLM); Remove → `DELETE /api/frontend/brief-marks/<id>` |
+| **Layout** | Brief dates newest first (`.bm-day`, links to the brief), marks in brief order (`.bm-row`): quote (→ `/market-brief?date=&mark=`), `L` badge for losers brief, section, `context` toggle (block text, quote marked). Filters: search `#bmSearch` (quote/context/section), kind `#bmKind` (`localStorage.bmKind`) |
 
 ### Narratives
 | | |
@@ -284,7 +295,7 @@ One layout system for all 15 desktop screener pages: shared shell + `screener.cs
 | **JS** | `static/js/narratives.js` — `Narratives.init({ rootId, mobile })`, shared desktop + mobile |
 | **Route** | `/narratives`, `/m/narratives` |
 | **Data** | `/api/frontend/narratives` → backend `/api/narratives` (latest `app.pipeline_runs` narratives `events.json` + scratch `status.json`); Rebuild → `/api/frontend/narratives/generate` |
-| **Layout** | Ledger `#nvList`: sticky column header `.nv-cols`, weeks newest first (`.nv-week`), one `.nv-row` per event — date (+ `priced <session>` when it differs) · headline + brief `why` · price table `.nv-px` (ticker, day 0 %, next 3d %; grey `SPY` row from `reaction.benchmark`; brief-quoted `moves` as text when unpriced). Grade = left bar (yellow major, blue notable) + headline weight. Filter: grade `#nvGrade` (`localStorage.nvGrade`). Mobile: prices drop under the headline, column header kept |
+| **Layout** | Ledger `#nvList`: sticky column header `.nv-cols`, weeks newest first (`.nv-week`), one `.nv-row` per event — date (+ `priced <session>` when it differs) · headline + brief `why` · price table `.nv-px` (ticker, day 0 %, next 3d %; grey `SPY` row from `reaction.benchmark`; brief-quoted `moves` as text when unpriced). Grade = left bar (yellow major, blue notable) + headline weight; `.nv-pin` ★ = event covers a brief highlight. Filter: grade `#nvGrade` (`localStorage.nvGrade`). Mobile: prices drop under the headline, column header kept |
 
 ### Theme Discovery
 | | |
@@ -428,6 +439,7 @@ Screener pages also prepend `static/css/benzinga-news.css` before the layer stac
 | Context 2 | `mobile/context2.html` | `/m/context-2` | `[]` |
 | Market Brief | `mobile/market_brief.html` (`brief_cfg` → `window.BRIEF_CFG`; `#sourceToggle` PX/BZ) | `/m/market-brief` | `[]` |
 | Narratives | `mobile/narratives.html` | `/m/narratives` | `[]` |
+| Brief Highlights | `mobile/brief_highlights.html` | `/m/brief-highlights` | `[]` |
 | Theme Discovery | `mobile/theme_discovery.html` | `/m/theme-discovery` | `[]` |
 | Market News | `mobile/market_news.html` | `/m/market-news` | `['news']` |
 | ETFs | `mobile/etfs.html` | `/m/etfs` | `[]` |

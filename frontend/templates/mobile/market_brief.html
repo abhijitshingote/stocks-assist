@@ -2,6 +2,9 @@
 {% set page_title = brief_cfg.pageTitle if brief_cfg else 'Market Brief' %}
 {% set brief_show_losers = brief_cfg.showLosers if brief_cfg else true %}
 {% block title %}{{ page_title }} — Mobile{% endblock %}
+{% block page_styles %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/brief_marks.css') }}">
+{% endblock %}
 {% block content %}
   <div class="utility-body md-layout" id="briefLayout">
     <div class="md-chip-strip" id="dateStrip"></div>
@@ -23,5 +26,6 @@
 {% endblock %}
 {% block page_scripts %}
 <script>window.BRIEF_CFG = {{ (brief_cfg or {}) | tojson }};</script>
+<script src="{{ url_for('static', filename='js/brief_marks.js') }}"></script>
 <script src="{{ url_for('static', filename='js/mobile/pages/market-brief.js') }}"></script>
 {% endblock %}

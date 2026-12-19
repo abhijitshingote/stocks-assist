@@ -131,6 +131,19 @@ CREATE TABLE IF NOT EXISTS {SCHEMA}.briefs (
     PRIMARY KEY (date, kind, source)
 );
 
+-- Text highlighted in a brief (/market-brief). date = brief date; context = the
+-- block (paragraph, bullet, table row) the quote sits in; pos = block index in that brief.
+CREATE TABLE IF NOT EXISTS {SCHEMA}.brief_marks (
+    id          SERIAL PRIMARY KEY,
+    date        DATE NOT NULL,
+    kind        TEXT NOT NULL,
+    source      TEXT NOT NULL,
+    pos         INTEGER NOT NULL,
+    section     TEXT,
+    context     TEXT NOT NULL,
+    quote       TEXT NOT NULL
+);
+
 -- UI-facing outputs of other pipelines: files = {{filename: parsed JSON}}.
 CREATE TABLE IF NOT EXISTS {SCHEMA}.pipeline_runs (
     pipeline    TEXT NOT NULL,

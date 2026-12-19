@@ -59,6 +59,7 @@
 .nv-head { font-size: 14px; line-height: 1.3; }
 .nv-row.g3 .nv-head { font-size: 15px; font-weight: 600; }
 .nv-row.g1 .nv-head { color: var(--text-secondary); font-size: 13px; }
+.nv-pin { color: var(--accent-yellow); margin-right: 5px; }
 .nv-why { margin-top: 2px; font-size: 12px; line-height: 1.4; color: var(--text-muted); }
 
 .nv-px { display: grid; grid-template-columns: var(--nv-px); font: 12px var(--font-mono); line-height: 1.55; }

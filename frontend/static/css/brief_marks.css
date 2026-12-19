@@ -1,0 +1,83 @@
+/* Brief highlights: in-brief marks + "★ Remember" popover (static/js/brief_marks.js, /market-brief)
+ * and the /brief-highlights list (static/js/brief_highlights.js). */
+
+/* In the brief viewer */
+mark.bm-hl {
+  background: color-mix(in srgb, var(--accent-yellow) 32%, transparent);
+  color: inherit; border-radius: 2px; padding: 0 1px; cursor: pointer;
+}
+mark.bm-hl:hover { background: color-mix(in srgb, var(--accent-yellow) 50%, transparent); }
+mark.bm-hl.bm-flash { animation: bm-flash 1.6s ease-out 2; }
+@keyframes bm-flash { 50% { background: color-mix(in srgb, var(--accent-yellow) 85%, transparent); } }
+
+.bm-pop { position: fixed; z-index: 10000; }
+.bm-pop-btn {
+  background: var(--bg-card); color: var(--accent-yellow); border: 1px solid var(--accent-yellow);
+  border-radius: 14px; padding: 5px 12px; font-size: 13px; font-weight: 600; cursor: pointer;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, .35); white-space: nowrap;
+}
+.bm-pop-btn:hover { background: color-mix(in srgb, var(--accent-yellow) 14%, var(--bg-card)); }
+.bm-pop-btn.remove { color: var(--accent-red); border-color: var(--accent-red); }
+
+/* /brief-highlights */
+.bm-page { max-width: 1000px; margin: 0; padding: 2px 4px 8px; color: var(--text-primary); }
+.bm-top { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; border-bottom: 1px solid var(--border-color); padding-bottom: 3px; }
+.bm-title { font-family: var(--font-display); font-size: 18px; font-weight: 600; }
+.bm-meta { color: var(--text-muted); font-size: 11px; }
+.bm-empty { color: var(--text-secondary); padding: 20px 0; font-size: 13px; }
+.bm-empty a, .bm-legend a { color: var(--accent-blue); }
+
+.bm-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 6px 0 4px; }
+.bm-search {
+  background: var(--bg-card); color: var(--text-primary); border: 1px solid var(--border-color);
+  border-radius: 6px; padding: 4px 8px; font-size: 12px; width: 260px; max-width: 100%;
+}
+.bm-search:focus { outline: none; border-color: var(--accent-blue); }
+.bm-chips { display: inline-flex; gap: 6px; }
+.bm-chip {
+  background: none; border: 1px solid var(--border-color); color: var(--text-secondary);
+  border-radius: 12px; padding: 2px 10px; font-size: 12px; cursor: pointer;
+}
+.bm-chip.active { color: var(--text-primary); border-color: var(--accent-blue); }
+
+.bm-day-label {
+  display: flex; gap: 8px; align-items: baseline; padding: 12px 0 4px; text-decoration: none;
+  font: 600 10.5px var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--text-muted);
+  border-bottom: 1px solid color-mix(in srgb, var(--border-color) 60%, transparent);
+}
+.bm-day-label:hover { color: var(--text-primary); }
+.bm-day-label span { font-weight: 400; }
+
+.bm-row {
+  display: flex; gap: 12px; align-items: flex-start; padding: 7px 0 7px 8px;
+  border-left: 2px solid var(--accent-yellow);
+  border-bottom: 1px solid color-mix(in srgb, var(--border-color) 35%, transparent);
+}
+.bm-row:hover { background: color-mix(in srgb, var(--text-muted) 6%, transparent); }
+.bm-row-main { flex: 1; min-width: 0; }
+.bm-quote { display: block; color: var(--text-primary); text-decoration: none; font-size: 14px; line-height: 1.4; }
+.bm-quote:hover { text-decoration: underline; }
+.bm-src { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 3px; font-size: 11px; color: var(--text-muted); }
+.bm-badge {
+  font: 600 9.5px var(--font-mono); border: 1px solid var(--border-color); border-radius: 3px;
+  padding: 0 4px; color: var(--text-secondary);
+}
+.bm-badge.losers { color: var(--accent-red); border-color: color-mix(in srgb, var(--accent-red) 50%, transparent); }
+.bm-link { background: none; border: none; padding: 0; font-size: 11px; color: var(--text-muted); cursor: pointer; text-decoration: underline dotted; }
+.bm-link:hover, .bm-link.active { color: var(--text-primary); }
+.bm-del { flex: none; opacity: 0; }
+.bm-row:hover .bm-del { opacity: 1; }
+.bm-ctx {
+  margin-top: 5px; padding: 6px 8px; font-size: 12px; line-height: 1.45; color: var(--text-secondary);
+  background: color-mix(in srgb, var(--text-muted) 7%, transparent); border-radius: 4px;
+}
+.bm-ctx mark { background: color-mix(in srgb, var(--accent-yellow) 32%, transparent); color: var(--text-primary); }
+
+.bm-legend { margin-top: 22px; font-size: 11.5px; color: var(--text-muted); line-height: 1.5; max-width: 900px; }
+
+/* Mobile (/m/brief-highlights): no hover, so Remove stays visible. */
+.bm-page.bm-mobile { padding: 0 0 10px; min-width: 0; width: 100%; }
+.bm-mobile .bm-search { flex: 1 1 100%; width: auto; }
+.bm-mobile .bm-row { padding-left: 6px; gap: 8px; }
+.bm-mobile .bm-quote { font-size: 13.5px; }
+.bm-mobile .bm-del { opacity: 1; }

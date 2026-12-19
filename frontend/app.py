@@ -1474,6 +1474,38 @@ def api_narratives():
         return jsonify({'error': 'Failed to fetch narratives'}), status_code
     return jsonify(data), status_code
 
+@app.route('/brief-highlights')
+def brief_highlights_page():
+    """Text highlighted in the market / losers briefs, by brief date (app.brief_marks)."""
+    return render_template('brief_highlights.html')
+
+@app.route('/m/brief-highlights')
+def m_brief_highlights():
+    return render_template('mobile/brief_highlights.html')
+
+@app.route('/api/frontend/brief-marks', methods=['GET'])
+def api_brief_marks():
+    data, status_code = make_backend_request(f'/api/brief-marks{_qs()}')
+    if data is None:
+        return jsonify({'error': 'Failed to fetch highlights'}), status_code
+    return jsonify(data), status_code
+
+@app.route('/api/frontend/brief-marks', methods=['POST'])
+def api_brief_marks_add():
+    data, status_code = make_backend_request(
+        '/api/brief-marks', method='POST', json_data=request.get_json() or {}
+    )
+    if data is None:
+        return jsonify({'error': 'Failed to save highlight'}), status_code
+    return jsonify(data), status_code
+
+@app.route('/api/frontend/brief-marks/<int:mark_id>', methods=['DELETE'])
+def api_brief_marks_delete(mark_id):
+    data, status_code = make_backend_request(f'/api/brief-marks/{mark_id}', method='DELETE')
+    if data is None:
+        return jsonify({'error': 'Failed to remove highlight'}), status_code
+    return jsonify(data), status_code
+
 @app.route('/theme-discovery')
 def theme_discovery_page():
     """Themes found from the weekly screeners, with their stocks."""

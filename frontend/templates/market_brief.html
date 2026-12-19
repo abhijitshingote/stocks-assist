@@ -7,6 +7,10 @@
 
 {% block title %}{{ brief_page_title }} - Stocks Assist{% endblock %}
 
+{% block extra_head %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/brief_marks.css') }}">
+{% endblock %}
+
 {% block extra_styles %}
 <style>
     body.page-market-brief main {
@@ -1038,6 +1042,7 @@
 {% endblock %}
 
 {% block extra_scripts %}
+<script src="{{ url_for('static', filename='js/brief_marks.js') }}"></script>
 <script>
     let currentDate = null;
     let currentData = null;
@@ -1190,8 +1195,10 @@
                 }).join('');
 
                 if (!currentDate) {
-                    const todayEntry = data.dates.find(d => d.date === briefTodayDate);
-                    loadBrief(briefTodayDate, todayEntry ? (todayEntry.status || 'empty') : 'empty');
+                    const urlDate = new URLSearchParams(location.search).get('date');
+                    const start = data.dates.find(d => d.date === urlDate)
+                        || data.dates.find(d => d.date === briefTodayDate);
+                    loadBrief(start ? start.date : briefTodayDate, start ? (start.status || 'empty') : 'empty');
                 }
             } else {
                 briefTodayDate = briefTodayDate || briefToday();
@@ -1980,6 +1987,11 @@
 
     restoreBoxTheme();
     loadDateList();
+    BriefMarks.attach(document.getElementById('brief-content'), () => currentData && {
+        date: currentData.date,
+        source: currentData.markdown || currentData.json ? currentData.source : null,
+        losers_source: currentData.has_losers_brief ? currentData.losers_source : null,
+    });
 
 </script>
 {% endblock %}

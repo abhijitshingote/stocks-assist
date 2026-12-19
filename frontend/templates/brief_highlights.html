@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+
+{% block body_class %}page-brief-highlights{% endblock %}
+{% block title %}Brief highlights - Stocks Assist{% endblock %}
+
+{% block extra_head %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/brief_marks.css') }}">
+{% endblock %}
+
+{% block content %}
+<div class="bm-page" id="bmRoot">
+    {% include "_brief_highlights_body.html" %}
+    <div class="bm-legend">
+        Text selected in <a href="/market-brief">Market Brief</a> → ★ Remember. Grouped by brief date, in brief order (daily, then <b>L</b> = losers brief).
+        Click a quote to open it in the brief; click <i>context</i> for the paragraph / row it came from.
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script src="{{ url_for('static', filename='js/brief_highlights.js') }}"></script>
+<script>BriefHighlights.init({ rootId: 'bmRoot' });</script>
+{% endblock %}

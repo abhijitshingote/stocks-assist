@@ -11,10 +11,13 @@ Pre-market brief + R1D losers brief, both Perplexity-sourced (Benzinga/Massive r
 | Finished briefs | `app.briefs`, PK `(date, kind daily\|losers, source perplexity\|benzinga)`: `brief_md`, `brief_json`, `run_costs`, `metadata`. Benzinga rows are history (daily 2026-05-11 → 2026-10-15, losers 2026-06-04 → 2026-10-17). |
 | Run working dir (scratch) | `user_data/market_brief_perplexity/<date>/`, `user_data/market_brief_perplexity_losers/<date>/`: `status.json`, logs, research, intermediates. Pipelines publish `02_brief.md` + `run_costs.json` to `app.briefs` at the end, before `status.json` → `complete`. |
 | Narratives | `app.pipeline_runs` (`narratives`, `events.json`); scratch `user_data/market_narratives/` |
+| Highlights | `app.brief_marks`: one row per highlighted block (`date` = brief date, `kind`, `source`, `pos`, `section`, `context`, `quote`) |
 
 ## Viewer
 
 `/market-brief`, `/m/market-brief` (one viewer, `brief_cfg` = `MARKET_BRIEF_CFG` in `frontend/app.py`). Date list = union of `app.briefs` dates, scratch dirs with a `status.json`, and today. Each date shows source badges (`PX`, `BZ`, `L` = has losers brief); when a date has both sources a PX/BZ toggle appears (default: perplexity). The losers brief renders under the daily brief (perplexity preferred). `/market-brief-px` redirects here.
+
+**Highlights:** select text in either brief → `★ Remember` (`static/js/brief_marks.js`); a selection spanning blocks saves one mark per block, cut words widen to whole words, table-row quotes join cells with ` | `. Click a highlight → Remove. `?date=&mark=` opens a date and scrolls to a mark. `/brief-highlights`, `/m/brief-highlights` list all marks by brief date (no LLM). API: `GET /api/brief-marks[?date=]`, `POST /api/brief-marks` `{date, kind, source, marks: [{pos, section, context, quote}]}`, `DELETE /api/brief-marks/<id>`.
 
 API (`backend/app.py`): `/api/market-brief/dates`, `/<date>?source=&losers_source=`, `/<date>/costs?kind=`, `/<date>/pdf?kind=&source=`, `POST /generate` (daily), `POST /api/market-brief-losers/generate`, `/api/market-brief-losers/<date>/costs`. Status per kind: `running` (scratch `status.json`, stale after 15 min without log activity → `failed`) › `complete` (row in `app.briefs`) › `failed` › `empty`.
 
@@ -73,7 +76,9 @@ docker compose exec backend python -m market_brief.px_losers --date 2026-10-16 -
 
 ## Narratives (`narratives.py`)
 
-What moved markets: parses every published daily brief (`app.briefs`, Benzinga where it parses, else Px; last `--window-days` 120) — one-liner, `### ⚡ Top Movers At a Glance` rows, `### 🧭 Narrative Threads` — then **one Sonnet call** lists discrete events ranked by impact; code dedupes and backfills uncovered Mega-cap catalyst moves → `events.json` (~$0.31).
+What moved markets: parses every published daily brief (`app.briefs`, Benzinga where it parses, else Px; last `--window-days` 120) — one-liner, `### ⚡ Top Movers At a Glance` rows, `### 🧭 Narrative Threads` — plus `app.brief_marks` highlights in the window as `pinned p<id> <quote> | context: …` lines — then **one Sonnet call** lists discrete events ranked by impact; code dedupes and backfills uncovered Mega-cap catalyst moves → `events.json` (~$0.31).
+
+**Pins:** every highlight must be covered by an event (`pins: [id]`); pinned events get impact ≥ `PIN_MIN_IMPACT` (4), grade ≥ 2 and skip the lead-ticker dedupe; highlights the LLM leaves uncovered are backfilled as `source: "pin"` events (headline = quote, why = block text). `/narratives` marks them ★. New highlights take effect on the next Refresh.
 
 **Price reaction** (`event_reaction.py`, no LLM): each event's `reaction` = `{session, legs, benchmark}`. `legs` are the tickers quoted in `moves` (`ohlc`, else `index_prices` for ETFs), each with close-to-close `day0_pct` (prior close → `session` close) and `fwd_pct` (`session` close → `SESSIONS_FWD`=3 closes later; absent while the window is open). `benchmark` is `SPY` over the same windows; events naming no ticker carry only it. `session` is the nearby session (±1 of the event date) whose actual move matches the brief-quoted number, since pre-market briefs quote moves a session off. Raw % changes only, no interpretation. Recomputed by `--rescore`.
 

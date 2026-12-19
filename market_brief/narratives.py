@@ -1,9 +1,10 @@
 """What moved markets: rank the biggest market-impact events across daily briefs.
 
 Parse (code) every brief's one-liner, ``### ⚡ Top Movers At a Glance`` rows and
-``### 🧭 Narrative Threads`` → one Sonnet call lists discrete events ranked by impact
-(optional date, headline, why, moves) → code dedupes, backfills uncovered Mega-cap catalyst
-moves and measures each event's market reaction from OHLC → ``events.json``.
+``### 🧭 Narrative Threads`` + the user's highlights (``app.brief_marks``) → one Sonnet call
+lists discrete events ranked by impact (optional date, headline, why, moves, pins) → code
+dedupes, backfills uncovered Mega-cap catalyst moves and highlights, and measures each event's
+market reaction from OHLC → ``events.json``.
 
     docker compose exec backend python -m market_brief.narratives               # ~$0.31
     docker compose exec backend python -m market_brief.narratives --dry-run     # parse + prompt only
@@ -20,7 +21,7 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
-from app_store import artifacts
+from app_store import artifacts, brief_marks
 from market_brief.config import USER_DATA_DIR
 from market_brief.event_reaction import measure_events
 
@@ -32,6 +33,8 @@ NARRATIVES_DIR = USER_DATA_DIR / "market_narratives"
 
 WINDOW_DAYS = 120
 LEAD_CHARS = 220
+PIN_CONTEXT_CHARS = 400
+PIN_MIN_IMPACT = 4
 DEDUPE_DAYS = 3
 COVER_DAYS = 2
 REPEAT_DAYS = 7
@@ -74,6 +77,9 @@ STOPWORDS = {
 SYSTEM_PROMPT = """You are a markets editor building a trader's memory of what actually moved markets.
 
 Input: daily pre-market briefs, oldest to newest: one-liner, 'mover' rows (ticker, move, cap, catalyst) and narrative threads per day. Lines prefixed 'loser' are from that date's R1D losers brief (down moves and thematic weakness).
+Lines 'pinned p<id> <quote> | context: ...' are passages the trader highlighted to remember long term.
+Every pinned passage must be covered: its own item, or merged into the item for the same event. Give
+such items impact >= 4 and list their ids in pins (e.g. ["p12"]); other items get pins [].
 
 List the news events in this period that had the biggest market impact: moved indices, sectors or mega-caps
 the most and/or kept mattering for weeks. Each item is one discrete event or development; do not build
@@ -89,9 +95,10 @@ Per item:
 - why: <=20 words on why it mattered for markets, with the key number
 - moves: up to 4 strings like 'META +6.2%' taken from the briefs; [] if none stated
 - theme: 1-3 word tag (AI, Rates, Oil, Memory, Crypto, Software, Space, Biotech, M&A, ...)
+- pins: ids of the pinned passages this item covers
 
 Only use facts present in the input. Return only JSON:
-{"events": [{"impact": 5, "date": "...", "headline": "...", "why": "...", "moves": [], "theme": "..."}]}
+{"events": [{"impact": 5, "date": "...", "headline": "...", "why": "...", "moves": [], "theme": "...", "pins": []}]}
 Never put double quotes inside string values; use single quotes."""
 
 def _parse_iso(d: str) -> date:
@@ -236,6 +243,13 @@ def collect_briefs(window_days: int) -> list[dict[str, Any]]:
         slot["threads"].extend(parsed["threads"])
         if parsed["one_liner"] and not slot["one_liner"]:
             slot["one_liner"] = parsed["one_liner"]
+    for m in brief_marks.list_marks():
+        slot = by_date.setdefault(m["date"], {
+            "date": m["date"], "source": "pins", "one_liner": "", "movers": [], "threads": [],
+        })
+        slot.setdefault("pins", []).append(
+            {k: m[k] for k in ("id", "kind", "section", "quote", "context")}
+        )
     if not by_date:
         return []
     latest = max(_parse_iso(k) for k in by_date)
@@ -255,6 +269,11 @@ def build_user_message(briefs: list[dict[str, Any]]) -> str:
             out.append(f"{kind} {mv['sym']} {move} ({mv['cap']}): {mv['catalyst']}")
         for t in b["threads"]:
             out.append(f"thread r{t['rank']} {t['title']} | {t['lead']}")
+        for p in b.get("pins", []):
+            ctx = p["context"] if p["context"] != p["quote"] else ""
+            if len(ctx) > PIN_CONTEXT_CHARS:
+                ctx = ctx[: PIN_CONTEXT_CHARS - 1].rsplit(" ", 1)[0] + "…"
+            out.append(f"pinned p{p['id']} {p['quote']}" + (f" | context: {ctx}" if ctx else ""))
         out.append("")
     return "\n".join(out)
 
@@ -313,9 +332,20 @@ def _max_move(e: dict[str, Any]) -> float:
     return max((abs(float(x)) for m in e["moves"] for x in MOVE_PCT_RE.findall(m)), default=0.0)
 
 
+def _pin_ids(values: Any, known: set[int]) -> list[int]:
+    out: list[int] = []
+    for v in values if isinstance(values, list) else []:
+        m = re.fullmatch(r"p?(\d+)", str(v).strip())
+        if m and int(m.group(1)) in known and int(m.group(1)) not in out:
+            out.append(int(m.group(1)))
+    return out
+
+
 def postprocess(briefs: list[dict[str, Any]], raw: dict[str, Any]) -> dict[str, Any]:
-    """Normalize LLM events, drop repeats of the same lead ticker, backfill missed Mega-cap catalysts."""
+    """Normalize LLM events, drop repeats of the same lead ticker, backfill missed Mega-cap catalysts
+    and highlights the LLM left uncovered."""
     first, last = briefs[0]["date"], briefs[-1]["date"]
+    pins = {p["id"]: (b["date"], p) for b in briefs for p in b.get("pins", [])}
     events: list[dict[str, Any]] = []
     for r in raw.get("events") or []:
         if not isinstance(r, dict) or not (r.get("headline") or "").strip():
@@ -324,17 +354,20 @@ def postprocess(briefs: list[dict[str, Any]], raw: dict[str, Any]) -> dict[str, 
         if not (isinstance(d, str) and DATE_DIR_RE.match(d) and first <= d <= last):
             d = None
         moves = [m.strip() for m in r.get("moves") or [] if isinstance(m, str) and m.strip()][:4]
+        pin_ids = _pin_ids(r.get("pins"), set(pins))
+        impact = max(1, min(5, int(r.get("impact") or 2)))
         e = {
-            "impact": max(1, min(5, int(r.get("impact") or 2))),
+            "impact": max(impact, PIN_MIN_IMPACT) if pin_ids else impact,
             "date": d,
             "headline": r["headline"].strip(),
             "why": (r.get("why") or "").strip(),
             "moves": moves,
             "theme": (r.get("theme") or "").strip(),
             "source": "llm",
+            "pins": pin_ids,
         }
         lead = moves[0].split()[0] if moves else None
-        if lead and any(
+        if lead and not pin_ids and any(
             o["moves"] and o["moves"][0].split()[0] == lead and _near(o["date"], d, DEDUPE_DAYS)
             for o in events
         ):
@@ -360,7 +393,27 @@ def postprocess(briefs: list[dict[str, Any]], raw: dict[str, Any]) -> dict[str, 
                 "moves": [f"{mv['sym']} {mv['move']:+.1f}%{' ' + mv['tag'] if mv['tag'] else ''}"],
                 "theme": "",
                 "source": "mover",
+                "pins": [],
             })
+
+    covered = {i for e in events for i in e["pins"]}
+    for pid, (d, p) in pins.items():
+        if pid in covered:
+            continue
+        head = p["quote"] if len(p["quote"]) <= 120 else p["quote"][:119].rsplit(" ", 1)[0] + "…"
+        why = p["context"] if p["context"] != p["quote"] else ""
+        if len(why) > LEAD_CHARS:
+            why = why[: LEAD_CHARS - 1].rsplit(" ", 1)[0] + "…"
+        events.append({
+            "impact": PIN_MIN_IMPACT,
+            "date": d,
+            "headline": head,
+            "why": why,
+            "moves": [],
+            "theme": p.get("section") or "",
+            "source": "pin",
+            "pins": [pid],
+        })
 
     return {
         "generated_at": datetime.now(timezone.utc).isoformat(),
@@ -401,7 +454,7 @@ def _finish(outdir: Path, briefs: list[dict[str, Any]], raw: dict[str, Any], cos
     measure_events(result["events"])
     for e in result["events"]:
         # Three visual levels: major market events, notable events, then the rest.
-        e["grade"] = 3 if e["impact"] >= 5 else 2 if e["impact"] >= 4 or (
+        e["grade"] = 3 if e["impact"] >= 5 else 2 if e["impact"] >= 4 or e.get("pins") or (
             e["source"] == "mover" and e["impact"] >= 3
         ) else 1
     result["events"].sort(
