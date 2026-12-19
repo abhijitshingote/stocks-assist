@@ -285,7 +285,7 @@ One layout system for all 15 desktop screener pages: shared shell + `screener.cs
 | **JS** | `static/js/brief_highlights.js` — `BriefHighlights.init({ rootId, mobile })` |
 | **Route** | `/brief-highlights`, `/m/brief-highlights` |
 | **Data** | `/api/frontend/brief-marks` → backend `/api/brief-marks` (`app.brief_marks`, no LLM); Remove → `DELETE /api/frontend/brief-marks/<id>` |
-| **Layout** | Brief dates newest first (`.bm-day`, links to the brief), marks in brief order (`.bm-row`): quote (→ `/market-brief?date=&mark=`), `L` badge for losers brief, section, `context` toggle (block text, quote marked). Filters: search `#bmSearch` (quote/context/section), kind `#bmKind` (`localStorage.bmKind`) |
+| **Layout** | Brief dates newest first (`.bm-day`, links to the brief), marks in brief order (`.bm-row`): quote (→ `/market-brief?date=&mark=`), `L` badge for losers brief, section, `context` toggle (block text, quote marked). Filters: search `#bmSearch` (quote/context/section), kind `#bmKind` All/Daily/Losers/Notes (`localStorage.bmKind`). `#bmAddNote` "+ Note" → `#bmNoteForm` (date, source, text) → `POST` `kind: 'note'`; notes render as `.bm-row.note` (purple bar, `NOTE` badge, source linked when a URL) |
 
 ### Narratives
 | | |

@@ -77,7 +77,8 @@ STOPWORDS = {
 SYSTEM_PROMPT = """You are a markets editor building a trader's memory of what actually moved markets.
 
 Input: daily pre-market briefs, oldest to newest: one-liner, 'mover' rows (ticker, move, cap, catalyst) and narrative threads per day. Lines prefixed 'loser' are from that date's R1D losers brief (down moves and thematic weakness).
-Lines 'pinned p<id> <quote> | context: ...' are passages the trader highlighted to remember long term.
+Lines 'pinned p<id> <quote> | context: ...' are passages the trader highlighted to remember long term;
+'pinned p<id> (note from <source>) <text>' are the trader's own notes from outside sources.
 Every pinned passage must be covered: its own item, or merged into the item for the same event. Give
 such items impact >= 4 and list their ids in pins (e.g. ["p12"]); other items get pins [].
 
@@ -270,10 +271,15 @@ def build_user_message(briefs: list[dict[str, Any]]) -> str:
         for t in b["threads"]:
             out.append(f"thread r{t['rank']} {t['title']} | {t['lead']}")
         for p in b.get("pins", []):
+            quote = " ".join(p["quote"].split())
+            if p["kind"] == "note":
+                src = f" from {p['section']}" if p.get("section") else ""
+                out.append(f"pinned p{p['id']} (note{src}) {quote}")
+                continue
             ctx = p["context"] if p["context"] != p["quote"] else ""
             if len(ctx) > PIN_CONTEXT_CHARS:
                 ctx = ctx[: PIN_CONTEXT_CHARS - 1].rsplit(" ", 1)[0] + "…"
-            out.append(f"pinned p{p['id']} {p['quote']}" + (f" | context: {ctx}" if ctx else ""))
+            out.append(f"pinned p{p['id']} {quote}" + (f" | context: {ctx}" if ctx else ""))
         out.append("")
     return "\n".join(out)
 
@@ -400,8 +406,12 @@ def postprocess(briefs: list[dict[str, Any]], raw: dict[str, Any]) -> dict[str, 
     for pid, (d, p) in pins.items():
         if pid in covered:
             continue
-        head = p["quote"] if len(p["quote"]) <= 120 else p["quote"][:119].rsplit(" ", 1)[0] + "…"
-        why = p["context"] if p["context"] != p["quote"] else ""
+        quote = " ".join(p["quote"].split())
+        head = quote if len(quote) <= 120 else quote[:119].rsplit(" ", 1)[0] + "…"
+        note = p.get("kind") == "note"
+        why = (f"note · {p['section']}" if p.get("section") else "note") if note else (
+            p["context"] if p["context"] != p["quote"] else ""
+        )
         if len(why) > LEAD_CHARS:
             why = why[: LEAD_CHARS - 1].rsplit(" ", 1)[0] + "…"
         events.append({
@@ -410,7 +420,7 @@ def postprocess(briefs: list[dict[str, Any]], raw: dict[str, Any]) -> dict[str, 
             "headline": head,
             "why": why,
             "moves": [],
-            "theme": p.get("section") or "",
+            "theme": "" if note else p.get("section") or "",
             "source": "pin",
             "pins": [pid],
         })

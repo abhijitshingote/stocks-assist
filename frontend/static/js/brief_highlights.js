@@ -1,6 +1,7 @@
 /* Brief highlights — shared desktop + mobile renderer for /brief-highlights, /m/brief-highlights.
  * Data: /api/frontend/brief-marks → app.brief_marks (no LLM). Brief dates newest first, marks in
  * brief order; each links back to the brief with ?date=&mark= so the viewer scrolls to it.
+ * "+ Note" adds a note from an outside source (kind 'note') under the chosen date.
  */
 (function () {
   'use strict';
@@ -32,7 +33,22 @@
     const $ = (sel) => root.querySelector(sel);
     const briefHref = (m) => `${mobile ? '/m' : ''}/market-brief?date=${m.date}&mark=${m.id}`;
 
+    function noteRow(m) {
+      const src = m.section || '';
+      const srcHtml = /^https?:\/\//i.test(src)
+        ? `<a class="bm-section" href="${esc(src)}" target="_blank" rel="noopener">${esc(src.replace(/^https?:\/\/(www\.)?/i, '').slice(0, 60))}</a>`
+        : src ? `<span class="bm-section">${esc(src)}</span>` : '';
+      return `<article class="bm-row note" data-id="${m.id}">
+        <div class="bm-row-main">
+          <div class="bm-quote">${esc(m.quote)}</div>
+          <div class="bm-src"><span class="bm-badge note">NOTE</span>${srcHtml}</div>
+        </div>
+        <button type="button" class="bm-link bm-del" title="Remove note">Remove</button>
+      </article>`;
+    }
+
     function row(m) {
+      if (m.kind === 'note') return noteRow(m);
       const badge = m.kind === 'losers' ? '<span class="bm-badge losers" title="R1D losers brief">L</span>' : '';
       const src = m.source === 'benzinga' ? '<span class="bm-badge" title="Benzinga brief">BZ</span>' : '';
       const hasCtx = m.context && m.context !== m.quote;
@@ -60,7 +76,7 @@
       if (!marks.length) {
         list.innerHTML = state.marks.length
           ? '<div class="bm-empty">No highlights match.</div>'
-          : `<div class="bm-empty">No highlights yet. Select text in <a href="${mobile ? '/m' : ''}/market-brief">Market Brief</a> and tap ★ Remember.</div>`;
+          : `<div class="bm-empty">No highlights yet. Select text in <a href="${mobile ? '/m' : ''}/market-brief">Market Brief</a> and tap ★ Remember, or add a note.</div>`;
         return;
       }
       const groups = [];
@@ -98,7 +114,54 @@
       render();
     }
 
+    const form = $('#bmNoteForm');
+    const today = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
+
+    function toggleForm(open) {
+      form.hidden = !open;
+      if (open) {
+        form.date.value = form.date.value || today();
+        form.text.focus();
+      }
+    }
+
+    form.addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      const text = form.text.value.trim();
+      if (!text || !form.date.value) return;
+      const btn = form.querySelector('button[type="submit"]');
+      btn.disabled = true;
+      try {
+        const r = await fetch(API, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            date: form.date.value, kind: 'note', source: 'external',
+            marks: [{ pos: 0, section: form.source.value.trim(), context: text, quote: text }],
+          }),
+        });
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(j.error || `HTTP ${r.status}`);
+        form.text.value = '';
+        form.source.value = '';
+        toggleForm(false);
+        await load();
+      } catch (e) {
+        alert('Failed to save note: ' + e.message);
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
     root.addEventListener('click', (ev) => {
+      if (ev.target.closest('#bmAddNote')) {
+        toggleForm(form.hidden);
+        return;
+      }
+      if (ev.target.closest('#bmNoteCancel')) {
+        toggleForm(false);
+        return;
+      }
       const k = ev.target.closest('#bmKind .bm-chip');
       if (k) {
         state.kind = k.dataset.val;

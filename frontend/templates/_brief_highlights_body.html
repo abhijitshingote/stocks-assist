@@ -1,7 +1,20 @@
 <div class="bm-top">
     <div class="bm-title">Brief highlights</div>
     <div class="bm-meta" id="bmMeta"></div>
+    <button type="button" class="bm-btn" id="bmAddNote" title="Add a note from an outside source">+ Note</button>
 </div>
+
+<form class="bm-note-form" id="bmNoteForm" hidden>
+    <div class="bm-note-fields">
+        <input type="date" class="bm-input" name="date" required>
+        <input type="text" class="bm-input bm-note-source" name="source" placeholder="Source (name or URL, optional)" autocomplete="off">
+    </div>
+    <textarea class="bm-input bm-note-text" name="text" rows="3" placeholder="What to remember" required></textarea>
+    <div class="bm-note-actions">
+        <button type="submit" class="bm-btn primary">Save</button>
+        <button type="button" class="bm-btn" id="bmNoteCancel">Cancel</button>
+    </div>
+</form>
 
 <div class="bm-bar">
     <input type="search" class="bm-search" id="bmSearch" placeholder="Search quote, context, section" autocomplete="off">
@@ -9,6 +22,7 @@
         <button type="button" class="bm-chip" data-val="all">All</button>
         <button type="button" class="bm-chip" data-val="daily">Daily</button>
         <button type="button" class="bm-chip" data-val="losers">Losers</button>
+        <button type="button" class="bm-chip" data-val="note">Notes</button>
     </span>
 </div>
 

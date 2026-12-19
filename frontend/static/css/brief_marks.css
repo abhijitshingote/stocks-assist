@@ -25,6 +25,31 @@ mark.bm-hl.bm-flash { animation: bm-flash 1.6s ease-out 2; }
 .bm-title { font-family: var(--font-display); font-size: 18px; font-weight: 600; }
 .bm-meta { color: var(--text-muted); font-size: 11px; }
 .bm-empty { color: var(--text-secondary); padding: 20px 0; font-size: 13px; }
+
+.bm-btn {
+  background: var(--bg-card); color: var(--text-primary); border: 1px solid var(--border-color);
+  border-radius: 6px; padding: 4px 10px; font-size: 12px; cursor: pointer;
+}
+.bm-btn:hover:not(:disabled) { border-color: var(--accent-blue); }
+.bm-btn:disabled { opacity: 0.5; cursor: default; }
+.bm-btn.primary { border-color: var(--accent-blue); color: var(--accent-blue); }
+.bm-top .bm-btn { margin-left: auto; }
+
+/* + Note form */
+.bm-note-form {
+  display: flex; flex-direction: column; gap: 6px; margin: 8px 0; padding: 8px;
+  border: 1px solid var(--border-color); border-radius: 6px; background: var(--bg-card);
+}
+.bm-note-form[hidden] { display: none; }
+.bm-note-fields { display: flex; gap: 6px; flex-wrap: wrap; }
+.bm-input {
+  background: var(--bg-primary, var(--bg-card)); color: var(--text-primary); border: 1px solid var(--border-color);
+  border-radius: 6px; padding: 4px 8px; font-size: 12px; font-family: inherit;
+}
+.bm-input:focus { outline: none; border-color: var(--accent-blue); }
+.bm-note-source { flex: 1; min-width: 180px; }
+.bm-note-text { resize: vertical; font-size: 13px; line-height: 1.4; }
+.bm-note-actions { display: flex; gap: 6px; }
 .bm-empty a, .bm-legend a { color: var(--accent-blue); }
 
 .bm-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 6px 0 4px; }
@@ -63,6 +88,11 @@ mark.bm-hl.bm-flash { animation: bm-flash 1.6s ease-out 2; }
   padding: 0 4px; color: var(--text-secondary);
 }
 .bm-badge.losers { color: var(--accent-red); border-color: color-mix(in srgb, var(--accent-red) 50%, transparent); }
+.bm-badge.note { color: var(--accent-purple); border-color: color-mix(in srgb, var(--accent-purple) 50%, transparent); }
+.bm-row.note { border-left-color: var(--accent-purple); }
+.bm-row.note .bm-quote { white-space: pre-wrap; }
+a.bm-section { color: var(--accent-blue); text-decoration: none; }
+a.bm-section:hover { text-decoration: underline; }
 .bm-link { background: none; border: none; padding: 0; font-size: 11px; color: var(--text-muted); cursor: pointer; text-decoration: underline dotted; }
 .bm-link:hover, .bm-link.active { color: var(--text-primary); }
 .bm-del { flex: none; opacity: 0; }

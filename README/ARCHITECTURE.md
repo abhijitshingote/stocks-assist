@@ -150,7 +150,7 @@ Postgres schema `app`, created by `app_store/db.py` on first use. The nightly `i
 | `screener_feedback` | daily_screener judge calibration |
 | `briefs` | PK `(date, kind daily\|losers, source perplexity\|benzinga)`: `brief_md`, `brief_json`, `run_costs`, `metadata`. Benzinga rows are history (2026-05-11 → 2026-10-15). |
 | `pipeline_runs` | PK `(pipeline, run_key)`: `files` JSONB `{filename: json}` for `daily_screener`, `theme_discovery`, `narratives` |
-| `brief_marks` | Text highlighted in `/market-brief` (`app_store/brief_marks.py`): `date` (brief date), `kind`, `source`, `pos` (block index), `section`, `context` (block text), `quote`. Listed on `/brief-highlights`; pinned into `narratives` |
+| `brief_marks` | Text highlighted in `/market-brief` (`app_store/brief_marks.py`): `date` (brief date), `kind`, `source`, `pos` (block index), `section`, `context` (block text), `quote`; `kind = note` rows are external notes added on the page. Listed on `/brief-highlights`; pinned into `narratives` |
 
 Code: `app_store/user.py` (dict/list stores with the old JSON shapes), `app_store/artifacts.py` (briefs + runs). Hand-edit a store: `python -m app_store.cli export|import <store>`.
 

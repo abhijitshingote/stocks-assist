@@ -1,4 +1,8 @@
-"""Highlights the user marks in the market / losers brief viewer (``app.brief_marks``)."""
+"""Highlights the user marks in the market / losers brief viewer (``app.brief_marks``).
+
+``kind = 'note'`` rows are notes from outside sources added on /brief-highlights:
+``source = 'external'``, ``section`` = where it came from (name or URL), ``quote`` = ``context`` = text.
+"""
 
 from __future__ import annotations
 
@@ -19,19 +23,21 @@ def _row(r: Any) -> dict[str, Any]:
 
 
 def list_marks(date: str | None = None) -> list[dict[str, Any]]:
-    """Newest brief date first; within a date daily before losers, then brief order."""
+    """Newest date first; within a date daily, losers, then notes; brief order within each."""
     where = "WHERE date = :date" if date else ""
     sql = f"""
         SELECT {_COLS} FROM {SCHEMA}.brief_marks {where}
-        ORDER BY date DESC, kind = 'losers', source, pos, id
+        ORDER BY date DESC, CASE kind WHEN 'daily' THEN 0 WHEN 'losers' THEN 1 ELSE 2 END, source, pos, id
     """
     with engine().connect() as conn:
         return [_row(r) for r in conn.execute(text(sql), {"date": date})]
 
 
 def add_marks(date: str, kind: str, source: str, marks: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Insert ``marks`` ([{pos, section, context, quote}]) for one brief; skip empty quotes."""
-    if kind not in BRIEF_KINDS or source not in BRIEF_SOURCES:
+    """Insert ``marks`` ([{pos, section, context, quote}]) for one brief (or notes); skip empty quotes."""
+    if kind == "note":
+        source = "external"
+    elif kind not in BRIEF_KINDS or source not in BRIEF_SOURCES:
         raise ValueError(f"bad brief kind/source: {kind}/{source}")
     rows = [
         {
